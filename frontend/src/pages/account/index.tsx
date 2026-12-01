@@ -104,7 +104,7 @@ function OrderCard({ order }: { order: PublicOrder }) {
       {open && (
         <div className="flex flex-col gap-4 border-t border-border/60 p-4">
           {!order.status.cancelled && (
-            <OrderTimeline step={order.status.step} carrier={order.carrier} trackingNumber={order.trackingNumber} />
+            <OrderTimeline step={order.status.step} carrier={order.carrier} trackingNumber={order.trackingNumber} fulfillment={order.fulfillment} />
           )}
           <OrderSummary order={order} />
         </div>

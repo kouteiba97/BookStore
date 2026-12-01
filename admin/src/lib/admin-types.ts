@@ -90,6 +90,8 @@ export interface AdminOrder {
   paymentMethod?: "cash" | "card" | "transfer" | "cod" | "other" | null;
   discount?: string;
   invoiceNumber?: string | null;
+  /** Home delivery, or the customer collects it at the shop. */
+  fulfillment?: "delivery" | "pickup";
   /** Public order number the customer tracks with ("BY-482193"). */
   reference?: string | null;
   carrier?: string | null;

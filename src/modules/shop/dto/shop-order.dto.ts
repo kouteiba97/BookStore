@@ -1,5 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsIn,
+  ValidateIf,
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
@@ -54,17 +56,25 @@ export class CustomerFieldsDto {
   @Matches(DZ_PHONE, { message: 'رقم الهاتف غير صحيح' })
   phone: string;
 
+  /** Where to send it. Not needed when the customer collects at the shop. */
+  @ValidateIf((o: { fulfillment?: string }) => o.fulfillment !== 'pickup')
   @Transform(trim)
   @IsString()
   @IsNotEmpty({ message: 'الولاية مطلوبة' })
   @MaxLength(60)
   wilaya: string;
 
+  @ValidateIf((o: { fulfillment?: string }) => o.fulfillment !== 'pickup')
   @Transform(trim)
   @IsString()
   @MinLength(10, { message: 'العنوان قصير جدًا (10 أحرف على الأقل)' })
   @MaxLength(400)
   address: string;
+
+  /** Home delivery (default) or collect at the shop. */
+  @IsOptional()
+  @IsIn(['delivery', 'pickup'])
+  fulfillment?: 'delivery' | 'pickup';
 }
 
 export class CreateShopOrderDto extends CustomerFieldsDto {

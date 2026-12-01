@@ -10,11 +10,13 @@ import {
   IsOptional,
   IsString,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { ORDER_STATUSES } from '../../../../common/validation/query';
 
 export const SALE_CHANNELS = ['online', 'shop', 'import'] as const;
+export const FULFILLMENTS = ['delivery', 'pickup'] as const;
 export const PAYMENT_METHODS = ['cash', 'card', 'transfer', 'cod', 'other'] as const;
 
 export class OrderItemInputDto {
@@ -38,8 +40,13 @@ export class UpsertOrderDto {
   @IsString() @IsNotEmpty() firstName: string;
   @IsString() @IsNotEmpty() lastName: string;
   @IsString() @IsNotEmpty() phone: string;
-  @IsString() @IsNotEmpty() wilaya: string;
-  @IsString() @IsNotEmpty() address: string;
+  // Not needed for an order collected at the shop.
+  @ValidateIf((o: UpsertOrderDto) => o.fulfillment !== 'pickup') @IsString() @IsNotEmpty() wilaya: string;
+  @ValidateIf((o: UpsertOrderDto) => o.fulfillment !== 'pickup') @IsString() @IsNotEmpty() address: string;
+
+  @IsOptional()
+  @IsIn(FULFILLMENTS)
+  fulfillment?: (typeof FULFILLMENTS)[number];
 
   @IsArray()
   @ArrayMinSize(1)

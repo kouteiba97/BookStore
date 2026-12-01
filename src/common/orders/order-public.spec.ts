@@ -61,6 +61,13 @@ describe('publicStatus', () => {
     expect(publicStatus('delivered')).toMatchObject({ step: 3, label: 'تم التسليم' });
   });
 
+  it('tells a pickup order as «جاهز للاستلام» / «تم الاستلام»', () => {
+    expect(publicStatus('shipped', 'pickup')).toMatchObject({ step: 2, label: 'جاهز للاستلام' });
+    expect(publicStatus('delivered', 'pickup')).toMatchObject({ step: 3, label: 'تم الاستلام' });
+    expect(publicStatus('pending', 'pickup').hint).not.toContain('التوصيل');
+    expect(publicStatus('cancelled', 'pickup').label).toBe('أُلغي الطلب');
+  });
+
   it('marks cancelled orders and never throws on an unknown status', () => {
     expect(publicStatus('cancelled')).toMatchObject({ cancelled: true, label: 'أُلغي الطلب' });
     expect(publicStatus('weird').status).toBe('pending');
@@ -103,7 +110,7 @@ describe('newOrderAlert', () => {
     const msg = newOrderAlert(base);
     expect(msg).toContain('BY-482193');
     expect(msg).toContain('0555123456');
-    expect(msg).toContain('قسنطينة');
+    expect(msg).toContain('🚚 توصيل — قسنطينة');
     expect(msg).toContain('رياض الصالحين × 2');
     expect(msg).toContain('بلا سعر');
     expect(msg).toContain('+ كتب يُحدَّد سعرها');
@@ -112,6 +119,12 @@ describe('newOrderAlert', () => {
   it('links to the order in the dashboard when the admin address is known', () => {
     expect(newOrderAlert({ ...base, adminUrl: 'https://admin.example.com/' })).toContain('https://admin.example.com/admin/orders/ord-1');
     expect(newOrderAlert(base)).not.toContain('/admin/orders/');
+  });
+
+  it('says when the customer collects at the shop', () => {
+    const msg = newOrderAlert({ ...base, fulfillment: 'pickup' });
+    expect(msg).toContain('🏬 استلام من المكتبة');
+    expect(msg).not.toContain('دون التوصيل');
   });
 
   it('shows the note and the account marker', () => {

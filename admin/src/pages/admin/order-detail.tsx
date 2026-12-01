@@ -34,6 +34,13 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   cancelled: "ملغاة",
 };
 
+/** The same statuses, read for an order collected at the shop. */
+const PICKUP_LABEL: Record<OrderStatus, string> = {
+  ...STATUS_LABEL,
+  shipped: "جاهز للاستلام",
+  delivered: "تم الاستلام",
+};
+
 const STATUS_FLOW: OrderStatus[] = ["pending", "confirmed", "shipped", "delivered"];
 
 const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -105,6 +112,8 @@ export default function OrderDetailPage() {
   }
 
   const allowedNext = TRANSITIONS[order.status];
+  const pickup = order.fulfillment === "pickup";
+  const LABEL = pickup ? PICKUP_LABEL : STATUS_LABEL;
   const isLocked = order.status === "delivered" || order.status === "cancelled";
   const isReturn = order.status === "delivered";
 
@@ -126,7 +135,10 @@ export default function OrderDetailPage() {
                 #{order.id.slice(0, 8)}
               </h2>
             )}
-            <StatusBadge status={order.status} label={STATUS_LABEL[order.status]} />
+            <StatusBadge status={order.status} label={LABEL[order.status]} />
+            {pickup && (
+              <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-200">استلام من المكتبة</span>
+            )}
             {order.channel && (
               <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{CHANNEL_LABEL[order.channel]}</span>
             )}
@@ -166,7 +178,7 @@ export default function OrderDetailPage() {
           في هذا الطلب كتاب بلا سعر. اضغط «تعديل الطلب» لتحديد السعر وتكلفة التوصيل قبل التأكيد، حتى يعرف الزبون المبلغ عند الاستلام.
         </div>
       )}
-      {order.status === "pending" && order.channel === "online" && Number(order.shippingCost) === 0 && order.items.every((it) => Number(it.unitPrice) > 0) && (
+      {order.status === "pending" && order.channel === "online" && !pickup && Number(order.shippingCost) === 0 && order.items.every((it) => Number(it.unitPrice) > 0) && (
         <p className="rounded-xl border border-border/60 bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
           تكلفة التوصيل لم تُحدَّد بعد. حدّدها في «تعديل الطلب» بعد الاتصال بالزبون، ثم أكّد الطلب.
         </p>
@@ -196,7 +208,7 @@ export default function OrderDetailPage() {
                       {idx + 1}
                     </span>
                     <span className={`text-[10px] font-medium ${isCurrent ? "text-primary" : reached ? "text-foreground" : "text-muted-foreground"}`}>
-                      {STATUS_LABEL[s]}
+                      {LABEL[s]}
                     </span>
                   </div>
                   {idx < STATUS_FLOW.length - 1 && (
@@ -221,7 +233,7 @@ export default function OrderDetailPage() {
                   }}
                   disabled={statusMutation.isPending}
                 >
-                  {next === "cancelled" && isReturn ? "إرجاع" : STATUS_LABEL[next]}
+                  {next === "cancelled" && isReturn ? "إرجاع" : LABEL[next]}
                 </Button>
               ))}
             </div>
@@ -259,7 +271,11 @@ export default function OrderDetailPage() {
           <div className="border-t border-border/60 px-5 py-3 text-sm">
             <Row label="المجموع" value={Number(order.subtotal)} />
             {Number(order.discount ?? 0) > 0 && <Row label="التخفيض" value={-Number(order.discount)} />}
-            <Row label="الشحن" value={Number(order.shippingCost)} />
+            {pickup ? (
+              <p className="flex justify-between py-1 text-muted-foreground"><span>الاستلام</span><span>من المكتبة</span></p>
+            ) : (
+              <Row label="الشحن" value={Number(order.shippingCost)} />
+            )}
             {order.paymentMethod && (
               <p className="flex justify-between py-0.5 text-xs text-muted-foreground">
                 <span>الدفع</span>
@@ -278,8 +294,14 @@ export default function OrderDetailPage() {
           <div className="space-y-3 px-5 py-4 text-sm">
             <Info label="الاسم" value={`${order.firstName} ${order.lastName}`} />
             <Info label="الهاتف" value={order.phone} mono />
-            <Info label="الولاية" value={order.wilaya} />
-            <Info label="العنوان" value={order.address} />
+            {pickup ? (
+              <Info label="الاستلام" value="يأتي إلى المكتبة" />
+            ) : (
+              <>
+                <Info label="الولاية" value={order.wilaya} />
+                <Info label="العنوان" value={order.address} />
+              </>
+            )}
             {order.notes && <Info label="ملاحظات" value={order.notes} />}
             {order.customer && (
               <p className="text-[11px] text-muted-foreground">
@@ -314,7 +336,7 @@ export default function OrderDetailPage() {
         </Surface>
       </div>
 
-      {order.channel === "online" && ["confirmed", "shipped", "delivered"].includes(order.status) && (
+      {order.channel === "online" && !pickup && ["confirmed", "shipped", "delivered"].includes(order.status) && (
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="lg:col-start-3">
             <ShippingCard order={order} />
@@ -385,8 +407,9 @@ function EditOrderModal({
         firstName: draft.firstName,
         lastName: draft.lastName,
         phone: draft.phone,
-        wilaya: draft.wilaya,
-        address: draft.address,
+        fulfillment: draft.fulfillment,
+        wilaya: draft.fulfillment === "pickup" ? "" : draft.wilaya,
+        address: draft.fulfillment === "pickup" ? "" : draft.address,
         notes: draft.notes || null,
         shippingCost: Number(draft.shippingCost || 0),
         items: draft.items.map((it) => ({
@@ -407,8 +430,7 @@ function EditOrderModal({
     draft.firstName.trim() &&
     draft.lastName.trim() &&
     draft.phone.trim() &&
-    draft.wilaya.trim() &&
-    draft.address.trim() &&
+    (draft.fulfillment === "pickup" || (draft.wilaya.trim() && draft.address.trim())) &&
     draft.items.length > 0 &&
     draft.items.every((it) => it.quantity > 0);
 
@@ -426,14 +448,28 @@ function EditOrderModal({
           <Field label="الهاتف" required>
             <input className={inputClass} dir="ltr" value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
           </Field>
-          <Field label="الولاية" required>
-            <input className={inputClass} value={draft.wilaya} onChange={(e) => setDraft({ ...draft, wilaya: e.target.value })} />
+          <Field label="طريقة الاستلام" required>
+            <select
+              className={inputClass}
+              value={draft.fulfillment}
+              onChange={(e) => setDraft({ ...draft, fulfillment: e.target.value as "delivery" | "pickup", ...(e.target.value === "pickup" ? { shippingCost: "0" } : {}) })}
+            >
+              <option value="delivery">توصيل</option>
+              <option value="pickup">استلام من المكتبة</option>
+            </select>
           </Field>
-          <div className="sm:col-span-2">
-            <Field label="العنوان" required>
-              <input className={inputClass} value={draft.address} onChange={(e) => setDraft({ ...draft, address: e.target.value })} />
-            </Field>
-          </div>
+          {draft.fulfillment !== "pickup" && (
+            <>
+              <Field label="الولاية" required>
+                <input className={inputClass} value={draft.wilaya} onChange={(e) => setDraft({ ...draft, wilaya: e.target.value })} />
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="العنوان" required>
+                  <input className={inputClass} value={draft.address} onChange={(e) => setDraft({ ...draft, address: e.target.value })} />
+                </Field>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Items */}
@@ -556,6 +592,7 @@ function buildDraft(order: AdminOrder) {
     firstName: order.firstName,
     lastName: order.lastName,
     phone: order.phone,
+    fulfillment: (order.fulfillment ?? "delivery") as "delivery" | "pickup",
     wilaya: order.wilaya,
     address: order.address,
     notes: order.notes || "",

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchStoreProfile } from "@/lib/money-api";
 import { updateOrderShipping } from "@/lib/admin-api";
 import type { AdminOrder } from "@/lib/admin-types";
 import { Button, Surface, inputClass } from "@/components/admin/primitives";
@@ -22,11 +23,28 @@ export function waNumber(phone: string) {
 const dzd = (v: string | number) => `${Number(v).toLocaleString("ar-DZ", { maximumFractionDigits: 0 })} دج`;
 
 /** The message the customer should receive for the order's current status. */
-export function statusMessage(order: AdminOrder): string {
+export function statusMessage(order: AdminOrder, store?: { name: string; address: string | null }): string {
   const ref = order.reference ? ` رقم ${order.reference}` : "";
   const hello = `السلام عليكم ${order.firstName}،`;
   const track = order.reference ? `\nتتبّع طلبك: ${PUBLIC_SITE_URL}track?ref=${order.reference}` : "";
   const books = order.items.map((it) => `📚 ${it.bookTitle}${it.quantity > 1 ? ` × ${it.quantity}` : ""}`).join("\n");
+
+  if (order.fulfillment === "pickup") {
+    // From «المتجر والباقة» (the invoice identity), so each store sends its own.
+    const where = [store?.name || "المكتبة", store?.address].filter(Boolean).join("، ");
+    switch (order.status) {
+      case "pending":
+        return `${hello}\nمعك مكتبة البيان بخصوص طلبك${ref} (استلام من المكتبة):\n${books}\n\nنودّ تأكيد الطلب معك. هل يناسبك أن نتصل بك الآن؟`;
+      case "confirmed":
+        return `${hello}\nتم تأكيد طلبك${ref} ✅\n${books}\n\nالمبلغ: ${dzd(order.total)}، تدفعه عند الاستلام في المكتبة.\nنجهّزه الآن وسنراسلك عندما يصبح جاهزًا.${track}`;
+      case "shipped":
+        return `${hello}\nطلبك${ref} جاهز للاستلام 📦\nتجده في ${where}.\nالمبلغ: ${dzd(order.total)}.${track}`;
+      case "delivered":
+        return `${hello}\nشكرًا على زيارتك واستلام طلبك${ref}. يسعدنا خدمتك دائمًا 🌿`;
+      case "cancelled":
+        return `${hello}\nتم إلغاء طلبك${ref}. إن كان لديك أي استفسار فنحن في الخدمة.`;
+    }
+  }
 
   switch (order.status) {
     case "pending":
@@ -48,6 +66,11 @@ export function statusMessage(order: AdminOrder): string {
   }
 }
 
+const PICKUP_NOTIFY_LABEL: Partial<Record<AdminOrder["status"], string>> = {
+  shipped: "أبلغ الزبون أن الطلب جاهز للاستلام",
+  delivered: "اشكر الزبون",
+};
+
 const NOTIFY_LABEL: Record<AdminOrder["status"], string> = {
   pending: "راسل الزبون لتأكيد الطلب",
   confirmed: "أبلغ الزبون بالتأكيد",
@@ -57,7 +80,8 @@ const NOTIFY_LABEL: Record<AdminOrder["status"], string> = {
 };
 
 export function NotifyCustomerButton({ order }: { order: AdminOrder }) {
-  const href = `https://wa.me/${waNumber(order.phone)}?text=${encodeURIComponent(statusMessage(order))}`;
+  const { data: store } = useQuery({ queryKey: ["store-profile"], queryFn: fetchStoreProfile, staleTime: 10 * 60_000 });
+  const href = `https://wa.me/${waNumber(order.phone)}?text=${encodeURIComponent(statusMessage(order, store))}`;
   return (
     <div className="flex flex-col gap-1.5">
       <a
@@ -71,7 +95,7 @@ export function NotifyCustomerButton({ order }: { order: AdminOrder }) {
         </svg>
         إبلاغ الزبون عبر واتساب
       </a>
-      <p className="text-center text-[11px] text-muted-foreground">{NOTIFY_LABEL[order.status]} — رسالة جاهزة تعدّلها قبل الإرسال</p>
+      <p className="text-center text-[11px] text-muted-foreground">{(order.fulfillment === "pickup" && PICKUP_NOTIFY_LABEL[order.status]) || NOTIFY_LABEL[order.status]} — رسالة جاهزة تعدّلها قبل الإرسال</p>
     </div>
   );
 }

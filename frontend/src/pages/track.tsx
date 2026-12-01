@@ -117,7 +117,7 @@ export default function TrackPage() {
             <p className="max-w-sm text-sm text-muted-foreground">{order.status.hint}</p>
             <p className="text-xs text-muted-foreground">
               طلبت يوم {new Date(order.createdAt).toLocaleDateString("ar-DZ", { day: "numeric", month: "long", year: "numeric" })}
-              {" · "}التوصيل إلى {order.wilaya}
+              {" · "}{order.fulfillment === "pickup" ? "استلام من المكتبة" : `التوصيل إلى ${order.wilaya}`}
             </p>
           </div>
 
@@ -125,6 +125,7 @@ export default function TrackPage() {
             <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
               <OrderTimeline
                 step={order.status.step}
+                fulfillment={order.fulfillment}
                 phone={query?.phone}
                 carrier={order.carrier}
                 trackingNumber={order.trackingNumber}

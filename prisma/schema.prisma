@@ -34,6 +34,11 @@ enum OrderStatus {
 }
 
 /// Where a sale came from. All sales live in one register.
+enum Fulfillment {
+  delivery // sent to the customer's address
+  pickup // collected at the shop
+}
+
 enum SaleChannel {
   online // storefront / phone / WhatsApp orders
   shop // sold at the counter
@@ -413,6 +418,9 @@ model Order {
   status OrderStatus @default(pending)
 
   channel       SaleChannel    @default(online)
+  /// Home delivery, or the customer collects it at the shop (no wilaya,
+  /// address or shipping cost; "shipped" then means «جاهز للاستلام»).
+  fulfillment   Fulfillment    @default(delivery)
   paymentMethod PaymentMethod?
 
   // Money — denormalized totals so historical orders aren't affected by price changes

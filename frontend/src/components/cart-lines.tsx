@@ -69,7 +69,7 @@ function QtyStepper({ value, onChange, label }: { value: number; onChange: (n: n
 }
 
 /** Subtotal, saying plainly what is still to be set. */
-export function CartTotals() {
+export function CartTotals({ fulfillment }: { fulfillment?: "delivery" | "pickup" } = {}) {
   const cart = useCart();
   return (
     <dl className="flex flex-col gap-1.5 text-sm">
@@ -81,8 +81,14 @@ export function CartTotals() {
         <p className="text-xs text-muted-foreground">+ كتب يُحدَّد سعرها عند التأكيد</p>
       )}
       <div className="flex justify-between">
-        <dt className="text-muted-foreground">التوصيل</dt>
-        <dd className="text-xs text-muted-foreground">يُحدَّد عند التأكيد حسب الولاية</dd>
+        <dt className="text-muted-foreground">{fulfillment === "pickup" ? "الاستلام" : "التوصيل"}</dt>
+        <dd className="text-xs text-muted-foreground">
+          {fulfillment === "pickup"
+            ? "من المكتبة — مجانًا"
+            : fulfillment === "delivery"
+              ? "يُحدَّد عند التأكيد حسب الولاية"
+              : "توصيل حسب الولاية، أو استلام مجاني من المكتبة"}
+        </dd>
       </div>
     </dl>
   );

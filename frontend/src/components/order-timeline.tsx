@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { prettyPhone } from "@/lib/format";
+import { storeLocation } from "@/lib/store-info";
 
 /**
  * The four moments of an order, the same everywhere the customer sees one:
@@ -7,7 +8,8 @@ import { prettyPhone } from "@/lib/format";
  * check, the step in progress is highlighted, the rest wait in grey.
  *
  * `step` is the last step reached (0 received · 1 confirmed · 2 shipped ·
- * 3 delivered), as returned by the API.
+ * 3 delivered), as returned by the API. For an order collected at the shop
+ * the same steps read «جاهز للاستلام» / «تم الاستلام».
  */
 export function OrderTimeline({
   step,
@@ -15,14 +17,17 @@ export function OrderTimeline({
   phone,
   carrier,
   trackingNumber,
+  fulfillment = "delivery",
 }: {
   step: number;
+  fulfillment?: "delivery" | "pickup";
   cancelled?: boolean;
   /** The customer's phone — the number the shop will call. */
   phone?: string;
   carrier?: string | null;
   trackingNumber?: string | null;
 }) {
+  const pickup = fulfillment === "pickup";
   const steps: { title: string; body: ReactNode }[] = [
     {
       title: "استلمنا طلبك",
@@ -32,7 +37,7 @@ export function OrderTimeline({
       title: step >= 1 ? "تم تأكيد الطلب" : "مكالمة التأكيد",
       body:
         step >= 1 ? (
-          "أكّدنا الطلب معك ونجهّزه للشحن."
+          pickup ? "أكّدنا الطلب معك ونجهّزه في المكتبة." : "أكّدنا الطلب معك ونجهّزه للشحن."
         ) : (
           <>
             سيتصل بك فريق مكتبة البيان
@@ -42,34 +47,56 @@ export function OrderTimeline({
                 <bdi dir="ltr" className="whitespace-nowrap font-semibold text-foreground">{prettyPhone(phone)}</bdi>
               </>
             ) : null}{" "}
-            خلال 24 ساعة (أيام العمل) لتأكيد توفّر الكتاب، السعر وتكلفة التوصيل.
+            {pickup
+              ? "خلال 24 ساعة (أيام العمل) لتأكيد توفّر الكتاب والسعر."
+              : "خلال 24 ساعة (أيام العمل) لتأكيد توفّر الكتاب، السعر وتكلفة التوصيل."}
           </>
         ),
     },
-    {
-      title: step >= 2 ? "تم الشحن" : "الشحن",
-      body:
-        step >= 2 ? (
-          <>
-            طلبك في الطريق إليك
-            {carrier ? <> مع <span className="font-semibold text-foreground">{carrier}</span></> : null}.
-            {trackingNumber ? (
-              <span className="mt-1 flex items-center gap-1.5">
-                رقم التتبّع:
-                <bdi dir="ltr" className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground">
-                  {trackingNumber}
-                </bdi>
-              </span>
-            ) : null}
-          </>
-        ) : (
-          "بعد التأكيد نشحن طلبك ونرسل لك رسالة على واتساب برقم التتبّع."
-        ),
-    },
-    {
-      title: step >= 3 ? "تم التسليم" : "الاستلام والدفع",
-      body: step >= 3 ? "وصلك الطلب. شكرًا لثقتك بمكتبة البيان." : "تدفع عند الاستلام — لا دفع مسبق.",
-    },
+    pickup
+      ? {
+          title: step >= 2 ? "جاهز للاستلام" : "التحضير في المكتبة",
+          body:
+            step >= 2 ? (
+              <>
+                طلبك جاهز في المكتبة:{" "}
+                <a href={storeLocation.openUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline-offset-2 hover:underline">
+                  {storeLocation.addressAr}
+                </a>
+              </>
+            ) : (
+              "بعد التأكيد نجهّز طلبك ونراسلك على واتساب عندما يصبح جاهزًا للاستلام."
+            ),
+        }
+      : {
+          title: step >= 2 ? "تم الشحن" : "الشحن",
+          body:
+            step >= 2 ? (
+              <>
+                طلبك في الطريق إليك
+                {carrier ? <> مع <span className="font-semibold text-foreground">{carrier}</span></> : null}.
+                {trackingNumber ? (
+                  <span className="mt-1 flex items-center gap-1.5">
+                    رقم التتبّع:
+                    <bdi dir="ltr" className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground">
+                      {trackingNumber}
+                    </bdi>
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              "بعد التأكيد نشحن طلبك ونرسل لك رسالة على واتساب برقم التتبّع."
+            ),
+        },
+    pickup
+      ? {
+          title: step >= 3 ? "تم الاستلام" : "الاستلام والدفع في المكتبة",
+          body: step >= 3 ? "استلمت طلبك. شكرًا لثقتك بمكتبة البيان." : "تدفع عند الاستلام في المكتبة — لا دفع مسبق.",
+        }
+      : {
+          title: step >= 3 ? "تم التسليم" : "الاستلام والدفع",
+          body: step >= 3 ? "وصلك الطلب. شكرًا لثقتك بمكتبة البيان." : "تدفع عند الاستلام — لا دفع مسبق.",
+        },
   ];
 
   return (

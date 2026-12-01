@@ -43,13 +43,14 @@ export function useCustomerForm(initial?: Partial<CheckoutCustomer>) {
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  function validate(): boolean {
+  /** `pickup`: collected at the shop, so no wilaya or address is asked for. */
+  function validate(pickup = false): boolean {
     const e: Errors = {};
     if (!form.firstName.trim()) e.firstName = "الاسم مطلوب";
     if (!form.lastName.trim()) e.lastName = "اللقب مطلوب";
     if (!DZ_PHONE.test(form.phone.replace(/[\s.\-()]/g, ""))) e.phone = "اكتب رقم هاتف جزائري صحيح، مثل \u20660555 12 34 56\u2069";
-    if (!form.wilaya) e.wilaya = "اختر الولاية";
-    if (form.address.trim().length < 10) e.address = "اكتب العنوان كاملًا (10 أحرف على الأقل)";
+    if (!pickup && !form.wilaya) e.wilaya = "اختر الولاية";
+    if (!pickup && form.address.trim().length < 10) e.address = "اكتب العنوان كاملًا (10 أحرف على الأقل)";
     setErrors(e);
     return Object.keys(e).length === 0;
   }

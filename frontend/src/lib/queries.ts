@@ -1,5 +1,5 @@
 import api from "./api";
-import type { Book, AutocompleteItem, Suggestions, Field, AcademicYear, Subject, StoreCategory, HomeSection, HomeShelf, CheckoutCustomer, PlacedOrder, PublicOrder, QuotedBook } from "./types";
+import type { Book, AutocompleteItem, Suggestions, Field, AcademicYear, Subject, StoreCategory, HomeSection, HomeShelf, CheckoutCustomer, Fulfillment, PlacedOrder, PublicOrder, QuotedBook } from "./types";
 
 /** Newest books as cards. Pass `limit` — the home page shows 16, not the catalogue. */
 export const fetchBooks = (limit?: number, categoryId?: string) =>
@@ -66,6 +66,7 @@ export const createRequest = (data: {
 /** Place an order. Prices are set by the server, never by the browser. */
 export const createOrder = (data: CheckoutCustomer & {
   items: { bookId: string; quantity: number }[];
+  fulfillment?: Fulfillment;
   note?: string;
   /** Honeypot — always empty for real people. */
   website?: string;

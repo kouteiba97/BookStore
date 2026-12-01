@@ -45,7 +45,7 @@ export function OrderConfirmation({
       {/* What happens now? */}
       <div className="rounded-xl border border-border/60 bg-muted/20 p-4">
         <p className="mb-3 text-xs font-semibold text-muted-foreground">ماذا يحدث الآن؟</p>
-        <OrderTimeline step={order.status.step} cancelled={order.status.cancelled} phone={order.phone} />
+        <OrderTimeline step={order.status.step} cancelled={order.status.cancelled} phone={order.phone} fulfillment={order.fulfillment} />
       </div>
 
       <OrderSummary order={order} />
@@ -106,7 +106,8 @@ export function ReferenceChip({ reference }: { reference: string }) {
 }
 
 /** Lines and totals, saying plainly what is not known yet. */
-export function OrderSummary({ order }: { order: Pick<PlacedOrder, "items" | "subtotal" | "shippingCost" | "discount" | "total" | "hasUnpricedItems" | "status"> }) {
+export function OrderSummary({ order }: { order: Pick<PlacedOrder, "items" | "subtotal" | "shippingCost" | "discount" | "total" | "hasUnpricedItems" | "status" | "fulfillment"> }) {
+  const pickup = order.fulfillment === "pickup";
   const priced = order.status.step >= 1; // the shop has confirmed prices and shipping
   return (
     <div className="rounded-xl border border-border/60">
@@ -143,9 +144,9 @@ export function OrderSummary({ order }: { order: Pick<PlacedOrder, "items" | "su
           </div>
         )}
         <div className="flex justify-between">
-          <dt className="text-muted-foreground">التوصيل</dt>
-          <dd className={priced ? "font-semibold" : "text-xs text-muted-foreground"}>
-            {priced ? (order.shippingCost > 0 ? formatDzd(order.shippingCost) : "مجاني") : "يُحدَّد عند التأكيد"}
+          <dt className="text-muted-foreground">{pickup ? "الاستلام" : "التوصيل"}</dt>
+          <dd className={priced || pickup ? "font-semibold" : "text-xs text-muted-foreground"}>
+            {pickup ? "من المكتبة — مجانًا" : priced ? (order.shippingCost > 0 ? formatDzd(order.shippingCost) : "مجاني") : "يُحدَّد عند التأكيد"}
           </dd>
         </div>
         {priced && (

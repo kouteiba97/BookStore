@@ -146,8 +146,12 @@ export interface HomeShelf {
 export type OrderStatusValue = "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
 
 /** An order as the customer sees it (no address, notes or costs). */
+export type Fulfillment = "delivery" | "pickup";
+
 export interface PublicOrder {
   reference: string;
+  /** Home delivery, or collected at the shop. */
+  fulfillment: Fulfillment;
   status: {
     status: OrderStatusValue;
     label: string;

@@ -22,6 +22,7 @@ export const publicOrderSelect = {
   id: true,
   reference: true,
   status: true,
+  fulfillment: true,
   firstName: true,
   wilaya: true,
   subtotal: true,
@@ -92,6 +93,7 @@ export class ShopOrdersService {
     });
     const totals = computeOrderTotals(lines, 0);
     const phone = normalizePhone(dto.phone)!;
+    const pickup = dto.fulfillment === 'pickup';
 
     const order = await withReference((reference) =>
       this.prisma.order.create({
@@ -104,8 +106,10 @@ export class ShopOrdersService {
           firstName: dto.firstName,
           lastName: dto.lastName,
           phone,
-          wilaya: dto.wilaya,
-          address: dto.address,
+          fulfillment: pickup ? 'pickup' : 'delivery',
+          // Collected at the shop: no address to keep.
+          wilaya: pickup ? '' : dto.wilaya,
+          address: pickup ? '' : dto.address,
           ...totals,
           notes: dto.note ? `ملاحظة الزبون: ${dto.note}` : null,
           // Only an order placed while logged in joins the account.
@@ -130,6 +134,7 @@ export class ShopOrdersService {
         wilaya: dto.wilaya,
         items: view.items,
         subtotal: view.subtotal,
+        fulfillment: view.fulfillment,
         note: dto.note,
         fromAccount: !!customerId,
         adminUrl: process.env.ADMIN_URL,
@@ -148,6 +153,7 @@ export class ShopOrdersService {
               firstName: dto.firstName,
               lastName: dto.lastName,
               items: view.items,
+              fulfillment: view.fulfillment,
             }),
           )
         : null,
@@ -214,7 +220,8 @@ export function toPublicOrder(o: PublicOrderRow) {
   }));
   return {
     reference: o.reference ?? '',
-    status: publicStatus(o.status),
+    status: publicStatus(o.status, o.fulfillment),
+    fulfillment: o.fulfillment,
     firstName: o.firstName,
     wilaya: o.wilaya,
     items,

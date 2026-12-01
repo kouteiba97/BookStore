@@ -7,10 +7,10 @@ import { useAccount } from "@/lib/account";
 import { useAfterOrder } from "@/lib/after-order";
 import { useSavedCustomer } from "@/lib/saved-customer";
 import { apiErrorMessage, createOrder, quoteBooks } from "@/lib/queries";
-import { CustomerFields, PayOnDeliveryNote } from "@/components/customer-fields";
+import { CustomerFields, FulfillmentChoice, PayOnDeliveryNote } from "@/components/customer-fields";
 import { CartLines, CartTotals } from "@/components/cart-lines";
 import { OrderConfirmation } from "@/components/order-confirmation";
-import type { PlacedOrder } from "@/lib/types";
+import type { PlacedOrder, Fulfillment } from "@/lib/types";
 
 /**
  * /checkout — the whole basket as one order. Same form and the same promises
@@ -24,6 +24,7 @@ export default function CheckoutPage() {
   const f = useCustomerForm(initialCustomer(account.customer, saved.value));
   const [note, setNote] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
+  const [fulfillment, setFulfillment] = useState<Fulfillment>("delivery");
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
   const [repriceNote, setRepriceNote] = useState<string | null>(null);
 
@@ -55,12 +56,13 @@ export default function CheckoutPage() {
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!f.validate()) {
+    if (!f.validate(fulfillment === "pickup")) {
       document.querySelector<HTMLElement>("[aria-invalid='true']")?.focus();
       return;
     }
     mutation.mutate({
       ...f.values(),
+      fulfillment,
       items: cart.lines.map((l) => ({ bookId: l.bookId, quantity: l.quantity })),
       note: note.trim() || undefined,
       website,
@@ -119,8 +121,9 @@ export default function CheckoutPage() {
 
         {/* Delivery details */}
         <section className="flex flex-col gap-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5" aria-labelledby="co-details">
-          <h2 id="co-details" className="text-base font-bold">بيانات التوصيل</h2>
-          <CustomerFields f={f} />
+          <h2 id="co-details" className="text-base font-bold">{fulfillment === "pickup" ? "بياناتك" : "بيانات التوصيل"}</h2>
+          <FulfillmentChoice value={fulfillment} onChange={setFulfillment} />
+          <CustomerFields f={f} pickup={fulfillment === "pickup"} />
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             ملاحظة للمكتبة <span className="text-xs font-normal text-muted-foreground">(اختياري)</span>
             <textarea
@@ -151,7 +154,7 @@ export default function CheckoutPage() {
             <CartLines />
           </div>
           <div className="border-t border-border/60 pt-3">
-            <CartTotals />
+            <CartTotals fulfillment={fulfillment} />
           </div>
 
           {mutation.isError && (

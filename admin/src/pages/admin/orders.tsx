@@ -132,7 +132,7 @@ export default function OrdersPage() {
                   <tr key={o.id} className="border-b border-border/40 last:border-0 transition-colors hover:bg-muted/30">
                     <td className="px-4 py-3">
                       <p className="font-semibold">{o.firstName} {o.lastName}</p>
-                      <p className="text-xs text-muted-foreground">{o.phone} • {o.wilaya}</p>
+                      <p className="text-xs text-muted-foreground">{o.phone} • {o.fulfillment === "pickup" ? "استلام من المكتبة" : o.wilaya}</p>
                       {o.reference && <p className="font-mono text-[11px] text-muted-foreground" dir="ltr">{o.reference}</p>}
                     </td>
                     <td className="px-4 py-3">
@@ -174,7 +174,7 @@ export default function OrdersPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-bold truncate">{o.firstName} {o.lastName}</p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">{o.phone} • {o.wilaya}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{o.phone} • {o.fulfillment === "pickup" ? "استلام من المكتبة" : o.wilaya}</p>
                       {o.reference && <p className="mt-0.5 font-mono text-[11px] text-muted-foreground" dir="ltr">{o.reference}</p>}
                     </div>
                     <StatusBadge status={o.status} label={LABEL[o.status]} />

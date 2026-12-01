@@ -115,9 +115,31 @@ const STATUS_COPY: Record<OrderStatusValue, { label: string; hint: string; step:
   },
 };
 
-export function publicStatus(status: string): PublicStatus {
+/** Collected at the shop: the same four steps, told differently. */
+const PICKUP_COPY: Partial<Record<OrderStatusValue, { label: string; hint: string }>> = {
+  pending: {
+    label: 'في انتظار التأكيد',
+    hint: 'سيتصل بك فريق المكتبة قريبًا لتأكيد توفّر الكتب والسعر.',
+  },
+  confirmed: {
+    label: 'تم التأكيد — قيد التحضير',
+    hint: 'أكّدنا طلبك ونجهّزه. سنعلمك عندما يصبح جاهزًا للاستلام.',
+  },
+  shipped: {
+    label: 'جاهز للاستلام',
+    hint: 'طلبك جاهز في المكتبة. تعال لاستلامه وادفع هناك.',
+  },
+  delivered: {
+    label: 'تم الاستلام',
+    hint: 'استلمت طلبك. شكرًا لثقتك بمكتبة البيان.',
+  },
+};
+
+export type FulfillmentValue = 'delivery' | 'pickup';
+
+export function publicStatus(status: string, fulfillment: string = 'delivery'): PublicStatus {
   const key = (status in STATUS_COPY ? status : 'pending') as OrderStatusValue;
-  const copy = STATUS_COPY[key];
+  const copy = { ...STATUS_COPY[key], ...(fulfillment === 'pickup' ? PICKUP_COPY[key] : {}) };
   return { status: key, ...copy, cancelled: key === 'cancelled' };
 }
 
@@ -134,12 +156,14 @@ export function customerWhatsappMessage(o: {
   firstName: string;
   lastName: string;
   items: { title: string; quantity: number }[];
+  fulfillment?: FulfillmentValue;
 }): string {
   return [
     'السلام عليكم،',
     `أرسلت طلبًا من الموقع رقمه ${o.reference}`,
     '',
     ...o.items.map((it) => `📚 ${it.title}${it.quantity > 1 ? ` × ${it.quantity}` : ''}`),
+    ...(o.fulfillment === 'pickup' ? ['', '🏬 سأستلمه من المكتبة'] : []),
     '',
     `👤 ${o.firstName} ${o.lastName}`.trim(),
     'أرجو تأكيد الطلب. شكرًا.',
@@ -161,6 +185,7 @@ export function newOrderAlert(o: {
   wilaya: string;
   items: { title: string; quantity: number; unitPrice: number }[];
   subtotal: number;
+  fulfillment?: FulfillmentValue;
   note?: string | null;
   fromAccount?: boolean;
   adminUrl?: string | null;
@@ -176,14 +201,14 @@ export function newOrderAlert(o: {
     '',
     `👤 ${o.firstName} ${o.lastName}${o.fromAccount ? ' (لديه حساب)' : ''}`,
     `📞 ${o.phone}`,
-    `📍 ${o.wilaya}`,
+    o.fulfillment === 'pickup' ? '🏬 استلام من المكتبة' : `🚚 توصيل — ${o.wilaya}`,
     '',
     ...lines,
     '',
-    `المجموع: ${dzd(o.subtotal)}${unpriced ? ' + كتب يُحدَّد سعرها' : ''} (دون التوصيل)`,
+    `المجموع: ${dzd(o.subtotal)}${unpriced ? ' + كتب يُحدَّد سعرها' : ''}${o.fulfillment === 'pickup' ? '' : ' (دون التوصيل)'}`,
     ...(o.note ? ['', `📝 ${o.note}`] : []),
     '',
-    'اتصل بالزبون لتأكيد الطلب وتكلفة التوصيل.',
+    o.fulfillment === 'pickup' ? 'اتصل بالزبون لتأكيد الطلب.' : 'اتصل بالزبون لتأكيد الطلب وتكلفة التوصيل.',
     ...(base ? [`${base}/admin/orders/${o.id}`] : []),
   ].join('\n');
 }

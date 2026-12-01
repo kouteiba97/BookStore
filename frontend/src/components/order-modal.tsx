@@ -7,7 +7,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { CustomerFields, PayOnDeliveryNote } from "@/components/customer-fields";
+import { CustomerFields, FulfillmentChoice, PayOnDeliveryNote } from "@/components/customer-fields";
 import { initialCustomer, useCustomerForm } from "@/lib/customer-form";
 import { useAccount } from "@/lib/account";
 import { useAfterOrder } from "@/lib/after-order";
@@ -15,7 +15,7 @@ import { OrderConfirmation } from "@/components/order-confirmation";
 import { formatDzd } from "@/lib/format";
 import { apiErrorMessage, createOrder } from "@/lib/queries";
 import { useSavedCustomer } from "@/lib/saved-customer";
-import type { Book, PlacedOrder } from "@/lib/types";
+import type { Book, Fulfillment, PlacedOrder } from "@/lib/types";
 
 // ── Order form (one book) ────────────────────────────────
 
@@ -30,6 +30,7 @@ function OrderForm({ book, onPlaced, onClose }: { book: Book; onPlaced: (o: Plac
   const afterOrder = useAfterOrder();
   const f = useCustomerForm(initialCustomer(account.customer, saved.value));
   const [website, setWebsite] = useState(""); // honeypot
+  const [fulfillment, setFulfillment] = useState<Fulfillment>("delivery");
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
 
   const authorLine = (book.authors ?? []).map((a) => a.name).join("، ");
@@ -46,8 +47,8 @@ function OrderForm({ book, onPlaced, onClose }: { book: Book; onPlaced: (o: Plac
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!f.validate()) return;
-    mutation.mutate({ ...f.values(), items: [{ bookId: book.id, quantity: 1 }], website });
+    if (!f.validate(fulfillment === "pickup")) return;
+    mutation.mutate({ ...f.values(), fulfillment, items: [{ bookId: book.id, quantity: 1 }], website });
   }
 
   if (placed) return <OrderConfirmation order={placed} onTrack={onClose} />;
@@ -78,7 +79,8 @@ function OrderForm({ book, onPlaced, onClose }: { book: Book; onPlaced: (o: Plac
         </span>
       </div>
 
-      <CustomerFields f={f} compact />
+      <FulfillmentChoice value={fulfillment} onChange={setFulfillment} />
+      <CustomerFields f={f} compact pickup={fulfillment === "pickup"} />
 
       {mutation.isError && (
         <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">

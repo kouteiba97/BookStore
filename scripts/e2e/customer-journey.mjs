@@ -144,6 +144,21 @@ async function main() {
     const t2 = await call('GET', `/${SLUG}/orders/track?ref=${order.reference}&phone=0555123456`);
     ok(t2.data?.status.step === 2 && t2.data.carrier === 'Yalidine' && t2.data.trackingNumber === 'YAL-123', 'tracking shows shipped + tracking number');
 
+    // ── Pickup at the shop: no address needed, its own wording ──
+    const noAddr = await call('POST', `/${SLUG}/orders`, { body: { ...customer, wilaya: '', address: '', items: [{ bookId: priced.id, quantity: 1 }] } });
+    ok(noAddr.status === 400, 'delivery without an address → 400');
+    const pick = await call('POST', `/${SLUG}/orders`, {
+      body: { firstName: 'زبون', lastName: 'المحل', phone: '0661223344', fulfillment: 'pickup', items: [{ bookId: priced.id, quantity: 1 }] },
+    });
+    ok(pick.status === 201 && pick.data.fulfillment === 'pickup', 'pickup order without wilaya/address → 201');
+    created.orders.push(pick.data.reference);
+    const prow = (await call('GET', `/admin/orders?search=${pick.data.reference}`, { token: admin })).data?.orders?.[0];
+    ok(prow?.fulfillment === 'pickup' && prow.wilaya === '' && prow.address === '', 'pickup stored with no address');
+    await call('PATCH', `/admin/orders/${prow.id}/status`, { token: admin, body: { status: 'confirmed' } });
+    await call('PATCH', `/admin/orders/${prow.id}/status`, { token: admin, body: { status: 'shipped' } });
+    const pt = await call('GET', `/${SLUG}/orders/track?ref=${pick.data.reference}&phone=0661223344`);
+    ok(pt.data?.status.label === 'جاهز للاستلام', 'pickup tracking says «جاهز للاستلام»');
+
     // ── Customer accounts (phase 3; skipped when the routes are absent) ──
     const probe = await call('GET', `/${SLUG}/account/me`);
     if (probe.status === 404 && !String(probe.data?.message ?? '').includes('Unauthorized')) {
