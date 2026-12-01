@@ -51,6 +51,10 @@ services:
         sync: false
       - key: ADMIN_URL             # optional: admin origin (https://admin.…) — new-order alerts link to the order
         sync: false
+      # Web Push needs nothing here: the API makes its key pair once and keeps it
+      # in the database. Set VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY only to pin
+      # your own pair; VAPID_SUBJECT (default STOREFRONT_URL) is the contact
+      # browsers' push services see.
       - key: HEALTHCHECK_TICK_URL     # optional: healthchecks.io check, period 10 min, grace 30 min
         sync: false
       - key: HEALTHCHECK_PUBLISH_URL  # optional: healthchecks.io check, period 1 day, grace 1 day

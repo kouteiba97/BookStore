@@ -6,6 +6,7 @@ import { WilayaSelect } from "@/components/wilaya-select";
 import { OrderTimeline } from "@/components/order-timeline";
 import { OrderSummary } from "@/components/order-confirmation";
 import { FormError, Labeled, PasswordField, Submit } from "@/components/account-form";
+import { NotifyMe } from "@/components/notify-me";
 import { changePassword, fetchMyOrders, updateMe, useAccount, ME_KEY, type Customer } from "@/lib/account";
 import { apiErrorMessage } from "@/lib/queries";
 import { formatDzd } from "@/lib/format";
@@ -48,6 +49,7 @@ function MyOrders() {
   return (
     <section className="flex flex-col gap-3" aria-labelledby="my-orders">
       <h2 id="my-orders" className="text-lg font-bold">طلباتي</h2>
+      <NotifyMe account />
       {isLoading ? (
         <div className="flex flex-col gap-3" aria-hidden="true">
           {[0, 1].map((i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-muted" />)}

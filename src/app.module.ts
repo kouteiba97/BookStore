@@ -9,6 +9,7 @@ import { TenantModule } from './common/tenant/tenant.module';
 import { BooksModule } from './modules/books/books.module';
 import { RequestsModule } from './modules/requests/requests.module';
 import { ShopModule } from './modules/shop/shop.module';
+import { NotifyModule } from './common/notify/notify.module';
 import { AcademicModule } from './modules/academic/academic.module';
 import { ImportModule } from './modules/import/import.module';
 import { ImagesModule } from './modules/images/images.module';
@@ -37,6 +38,8 @@ import { HealthController } from './health.controller';
     // before the public wildcard routes (v1/:storeSlug/books), otherwise
     // ":storeSlug" swallows "admin" and admin GETs 404 with "Store not found".
     AdminModule,
+    // Has literal admin routes (v1/admin/notifications) too: keep it before the public wildcards.
+    NotifyModule,
     BooksModule,
     RequestsModule,
     ShopModule,

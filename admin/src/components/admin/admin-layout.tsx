@@ -7,6 +7,7 @@ import { LogoMark } from "@/components/logo";
 import { clearToken } from "@/lib/auth";
 import { features } from "@/lib/features";
 import { ToastProvider } from "./toaster";
+import { NotificationBell } from "./notification-bell";
 import { LockIcon, usePlan } from "./plan-gate";
 import type { Feature } from "@/lib/money-api";
 
@@ -229,7 +230,7 @@ export default function AdminLayout() {
             <LogoMark className="h-7 w-7" />
             <span className="font-heading text-base font-bold">لوحة التحكم</span>
           </Link>
-          <div className="w-9" />
+          <NotificationBell />
         </div>
 
         {/* ── Mobile drawer ── */}
@@ -416,9 +417,15 @@ function PageHeader({ pathname }: { pathname: string }) {
   const crumbs = buildCrumbs(pathname);
 
   return (
-    <div className="border-b border-border/60 bg-background/80 px-4 py-4 backdrop-blur-sm sm:px-6 lg:px-8">
-      <Breadcrumbs crumbs={crumbs} />
-      <h1 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
+    <div className="flex items-start justify-between gap-3 border-b border-border/60 bg-background/80 px-4 py-4 backdrop-blur-sm sm:px-6 lg:px-8">
+      <div className="min-w-0">
+        <Breadcrumbs crumbs={crumbs} />
+        <h1 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
+      </div>
+      {/* The mobile top bar has its own bell. */}
+      <div className="hidden lg:block">
+        <NotificationBell />
+      </div>
     </div>
   );
 }

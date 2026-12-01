@@ -3,6 +3,7 @@ import { RequestStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StoreResolver } from '../../common/tenant/store-resolver.service';
 import { CreateRequestDto } from './dto/create-request.dto';
+import { AdminNotifier } from '../../common/notify/admin-notifier.service';
 
 const WHATSAPP_NUMBER = process.env.WHATSAPP_NUMBER ?? '213XXXXXXXXX';
 
@@ -11,6 +12,7 @@ export class RequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stores: StoreResolver,
+    private readonly notifier: AdminNotifier,
   ) {}
 
   // ── Create ───────────────────────────────────────────────
@@ -40,6 +42,16 @@ export class RequestsService {
         bookName:  dto.bookName,
         status:    'pending',
       },
+    });
+
+    this.notifier.later({
+      storeId: store.id,
+      kind: 'request_new',
+      title: '📚 طلب كتاب جديد',
+      body: `«${dto.bookName}» — ${dto.firstName} ${dto.lastName} (${dto.phone}) · ${dto.wilaya}`,
+      link: '/admin/requests',
+      urgent: true,
+      key: `request_new:${request.id}`,
     });
 
     return { id: request.id, whatsappUrl: this.buildWhatsappUrl(dto) };

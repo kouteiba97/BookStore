@@ -159,6 +159,30 @@ async function main() {
     const pt = await call('GET', `/${SLUG}/orders/track?ref=${pick.data.reference}&phone=0661223344`);
     ok(pt.data?.status.label === 'جاهز للاستلام', 'pickup tracking says «جاهز للاستلام»');
 
+    // ── Notifications: the owner's bell, push key, following an order ──
+    const bell = await call('GET', '/admin/notifications?limit=50', { token: admin });
+    const kinds = (bell.data?.items ?? []).filter((n) => n.title.includes(order.reference) || n.title.includes(pick.data.reference));
+    ok(bell.status === 200 && kinds.some((n) => n.kind === 'order_new' && n.link === `/admin/orders/${row.id}`), 'new order lands in the bell with a link');
+    ok(typeof bell.data?.unread === 'number', 'bell has an unread count');
+    const marked = await call('POST', '/admin/notifications/read', { token: admin, body: { ids: kinds.map((n) => n.id) } });
+    ok(marked.status === 200 && marked.data.marked >= 1, 'mark notifications read');
+    const noBell = await call('GET', '/admin/notifications');
+    ok(noBell.status === 401, 'bell needs the admin login');
+    const key = await call('GET', `/${SLUG}/push/key`);
+    ok(key.status === 200 && /^[A-Za-z0-9_-]{80,}$/.test(key.data?.publicKey ?? ''), 'push public key is served (made on first use)');
+    const fakeSub = { endpoint: 'https://fcm.googleapis.com/fcm/send/e2e-test-endpoint', keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } };
+    const wrongFollow = await call('POST', `/${SLUG}/orders/${order.reference}/push`, { body: { phone: '0666000000', subscription: fakeSub } });
+    ok(wrongFollow.status === 404, 'following an order needs its phone');
+    const badSub = await call('POST', `/${SLUG}/orders/${order.reference}/push`, { body: { phone: '0555123456', subscription: { endpoint: 'http://evil.test/x', keys: {} } } });
+    ok(badSub.status === 400, 'a malformed subscription is refused');
+    const follow = await call('POST', `/${SLUG}/orders/${order.reference}/push`, { body: { phone: '0555123456', subscription: fakeSub } });
+    ok(follow.status === 200, 'guest follows the order with number + phone');
+    await call('POST', `/${SLUG}/push/unsubscribe`, { body: { endpoint: fakeSub.endpoint } });
+    const reqLead = await call('POST', `/${SLUG}/requests`, { body: { ...customer, bookName: 'كتاب غير موجود للاختبار', website: '' } });
+    const bell2 = await call('GET', '/admin/notifications?limit=50', { token: admin });
+    ok(reqLead.status === 201 && (bell2.data?.items ?? []).some((n) => n.kind === 'request_new' && n.body.includes('كتاب غير موجود للاختبار')), 'book request lands in the bell');
+    if (reqLead.data?.id) await call('DELETE', `/${SLUG}/requests/${reqLead.data.id}`, { token: admin });
+
     // ── Customer accounts (phase 3; skipped when the routes are absent) ──
     const probe = await call('GET', `/${SLUG}/account/me`);
     if (probe.status === 404 && !String(probe.data?.message ?? '').includes('Unauthorized')) {

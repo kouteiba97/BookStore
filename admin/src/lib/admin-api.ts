@@ -584,3 +584,30 @@ export const runAutopostNow = () =>
         notes: string[];
       },
   );
+
+// ── Notifications (the bell) and this device's push ─────
+
+export interface AdminNotification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  link: string | null;
+  urgent: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export const fetchNotifications = (limit = 30) =>
+  adminApi.get<{ items: AdminNotification[]; unread: number }>("/notifications", { params: { limit } }).then((r) => r.data);
+
+/** Mark the given notifications as read, or all of them. */
+export const markNotificationsRead = (ids?: string[]) =>
+  adminApi.post<{ marked: number }>("/notifications/read", ids ? { ids } : {}).then((r) => r.data);
+
+export const adminPush = {
+  key: () => adminApi.get<{ publicKey: string }>("/push/key").then((r) => r.data),
+  subscribe: (subscription: PushSubscriptionJSON) => adminApi.post("/push/subscribe", { subscription }).then((r) => r.data),
+  unsubscribe: (endpoint: string) => adminApi.post("/push/unsubscribe", { endpoint }).then((r) => r.data),
+  test: () => adminApi.post<{ sent: number }>("/push/test").then((r) => r.data),
+};

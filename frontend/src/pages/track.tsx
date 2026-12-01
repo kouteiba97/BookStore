@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { OrderTimeline } from "@/components/order-timeline";
 import { OrderSummary, ReferenceChip, WhatsAppGlyph } from "@/components/order-confirmation";
+import { NotifyMe } from "@/components/notify-me";
 import { apiErrorMessage, trackOrder } from "@/lib/queries";
 import { whatsappNumber } from "@/lib/store-info";
 import { useSavedCustomer } from "@/lib/saved-customer";
@@ -131,6 +132,10 @@ export default function TrackPage() {
                 trackingNumber={order.trackingNumber}
               />
             </div>
+          )}
+
+          {!order.status.cancelled && order.status.step < 3 && query && (
+            <NotifyMe key={order.reference} reference={order.reference} phone={query.phone} />
           )}
 
           <OrderSummary order={order} />

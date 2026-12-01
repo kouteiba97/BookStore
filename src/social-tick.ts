@@ -6,6 +6,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { TenantModule } from './common/tenant/tenant.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { SocialAutopostEngineModule } from './modules/admin/social-autopost/social-autopost.module';
+import { NotifyCoreModule } from './common/notify/notify.module';
 import { SocialAutopostService } from './modules/admin/social-autopost/autopost.service';
 
 /**
@@ -17,7 +18,8 @@ import { SocialAutopostService } from './modules/admin/social-autopost/autopost.
  * would not fire. Locally: `npm run social:tick`.
  */
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, TenantModule, StorageModule, SocialAutopostEngineModule],
+  // NotifyModule: the social alerts also land in the dashboard bell.
+  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, TenantModule, StorageModule, NotifyCoreModule, SocialAutopostEngineModule],
 })
 class SocialTickModule {}
 

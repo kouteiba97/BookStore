@@ -16,6 +16,7 @@ import {
 import { OrderStatus, canTransition, computeOrderTotals } from './order-rules';
 import { thumbUrlFor } from '../../../common/utils/cover-image';
 import { withReference } from '../../../common/orders/with-reference';
+import { OrderUpdates } from '../../../common/notify/order-updates.service';
 
 const orderInclude = {
   items: { include: { book: { select: { id: true, title: true, imageUrl: true } } } },
@@ -47,6 +48,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storeResolver: StoreResolver,
+    private readonly orderUpdates: OrderUpdates,
   ) {}
 
   async list(opts: {
@@ -224,7 +226,7 @@ export class OrdersService {
     const totals = computeOrderTotals(items, dto.shippingCost ?? 0, dto.discount ?? Number(existing.discount));
     const nextStatus = dto.status ?? existing.status;
 
-    return this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       // Put the old lines back on the shelf before replacing them.
       if (existing.stockApplied) {
         await moveStock(tx, storeId, existing.items.map((i) => ({ bookId: i.bookId, delta: i.quantity })), 'sale_cancel', id, 'تعديل الطلب');
@@ -253,6 +255,8 @@ export class OrdersService {
 
       return tx.order.findUnique({ where: { id }, include: orderInclude });
     });
+    if (nextStatus !== existing.status) this.orderUpdates.statusChanged(id);
+    return updated;
   }
 
   async updateStatus(id: string, target: OrderStatus) {
@@ -269,7 +273,7 @@ export class OrdersService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       // Conditional update: two clicks at once cannot move stock twice.
       const moved = await tx.order.updateMany({
         where: { id, status: order.status },
@@ -286,6 +290,9 @@ export class OrdersService {
       }
       return tx.order.findUnique({ where: { id }, include: orderInclude });
     });
+    // The customer's phone hears about it (if they asked to be told).
+    if (target !== order.status) this.orderUpdates.statusChanged(id);
+    return result;
   }
 
   async remove(id: string) {

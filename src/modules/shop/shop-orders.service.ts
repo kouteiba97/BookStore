@@ -13,7 +13,7 @@ import {
   whatsappLink,
   newOrderAlert,
 } from '../../common/orders/order-public';
-import { sendTelegram } from '../../common/notify/telegram';
+import { AdminNotifier } from '../../common/notify/admin-notifier.service';
 import { withReference } from '../../common/orders/with-reference';
 import { CreateShopOrderDto, MAX_QTY } from './dto/shop-order.dto';
 
@@ -59,6 +59,7 @@ export class ShopOrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stores: StoreResolver,
+    private readonly notifier: AdminNotifier,
   ) {}
 
   async create(storeSlug: string, dto: CreateShopOrderDto, customerId: string | null = null) {
@@ -122,10 +123,17 @@ export class ShopOrdersService {
 
     const view = toPublicOrder(order);
 
-    // Tell the owner right away (Telegram, if configured). Never awaited: a
-    // slow or failing Telegram must not hold up or fail the customer's order.
-    void sendTelegram(
-      newOrderAlert({
+    // Tell the owner right away: the dashboard bell, Telegram, and their
+    // devices. Never awaited — it must not slow down or fail the order.
+    this.notifier.later({
+      storeId: store.id,
+      kind: 'order_new',
+      title: `🛒 طلب جديد ${view.reference}`,
+      body: `${dto.firstName} ${dto.lastName} · ${view.items.length === 1 ? view.items[0].title : `${view.items.length} كتب`} · ${view.fulfillment === 'pickup' ? 'استلام من المكتبة' : dto.wilaya}`,
+      link: `/admin/orders/${order.id}`,
+      urgent: true,
+      key: `order_new:${order.id}`,
+      telegram: newOrderAlert({
         id: order.id,
         reference: view.reference,
         firstName: dto.firstName,
@@ -139,8 +147,7 @@ export class ShopOrdersService {
         fromAccount: !!customerId,
         adminUrl: process.env.ADMIN_URL,
       }),
-      true,
-    ).catch(() => undefined);
+    });
     const shopNumber = process.env.WHATSAPP_NUMBER?.replace(/\D/g, '');
     return {
       ...view,

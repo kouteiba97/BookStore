@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { sendTelegram, telegramConfigured } from '../../../common/notify/telegram';
+import { AdminNotifier } from '../../../common/notify/admin-notifier.service';
+import { StoreResolver } from '../../../common/tenant/store-resolver.service';
 
 /**
  * Telling the owner, over HTTPS only (Render's free tier blocks SMTP).
@@ -18,6 +20,11 @@ import { sendTelegram, telegramConfigured } from '../../../common/notify/telegra
 export class SocialNotifier {
   private readonly logger = new Logger('SocialAutopost');
 
+  constructor(
+    private readonly owner: AdminNotifier,
+    private readonly stores: StoreResolver,
+  ) {}
+
   get telegramConfigured(): boolean {
     return telegramConfigured();
   }
@@ -25,6 +32,22 @@ export class SocialNotifier {
   /** `urgent` = the owner must act; otherwise delivered silently. */
   async send(text: string, urgent: boolean): Promise<boolean> {
     this.logger.warn(`[alert${urgent ? ' urgent' : ''}] ${text}`);
+    // Also in the dashboard bell and on the owner's devices; Telegram stays
+    // here because the caller needs to know whether it went out.
+    void this.stores
+      .getStoreId()
+      .then((storeId) =>
+        this.owner.notify({
+          storeId,
+          kind: 'social',
+          title: urgent ? '📣 النشر التلقائي يحتاج تدخّلك' : '📣 النشر التلقائي',
+          body: text.slice(0, 900),
+          link: '/admin/social-autopost',
+          urgent,
+          telegram: false,
+        }),
+      )
+      .catch(() => undefined);
     return sendTelegram(`📣 النشر التلقائي\n\n${text}`, urgent);
   }
 

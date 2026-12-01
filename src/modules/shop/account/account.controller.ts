@@ -1,13 +1,18 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AccountService } from './account.service';
 import { ChangePasswordDto, LoginDto, RegisterDto, ResetPasswordDto, UpdateProfileDto } from './account.dto';
 import { CurrentCustomer, CustomerAuthGuard, type AuthedCustomer } from '../../../common/guards/customer-auth.guard';
+import { PushService } from '../../../common/notify/push.service';
+import { SubscribeDto } from '../../../common/notify/notify.dto';
 
 /** Optional customer accounts: v1/:storeSlug/account/… */
 @Controller('v1/:storeSlug/account')
 export class AccountController {
-  constructor(private readonly service: AccountService) {}
+  constructor(
+    private readonly service: AccountService,
+    private readonly push: PushService,
+  ) {}
 
   // Slow down password guessing and mass sign-ups.
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
@@ -45,6 +50,15 @@ export class AccountController {
   @Post('password')
   changePassword(@CurrentCustomer() c: AuthedCustomer, @Body() dto: ChangePasswordDto) {
     return this.service.changePassword(c.id, dto);
+  }
+
+  /** This device is told about every order of the account. */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseGuards(CustomerAuthGuard)
+  @Post('push')
+  @HttpCode(200)
+  subscribePush(@CurrentCustomer() c: AuthedCustomer, @Body() dto: SubscribeDto) {
+    return this.push.subscribe({ storeId: c.storeId, audience: 'customer', customerId: c.id, subscription: dto.subscription });
   }
 
   @UseGuards(CustomerAuthGuard)

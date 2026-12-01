@@ -99,6 +99,26 @@ When you save, **all items are replaced** — the backend deletes existing items
 
 The customer follows every step at `/track` (order number + phone) or in «حسابي» if they ordered while logged in.
 
+### Delivery or pickup
+
+At checkout the customer picks **«توصيل إلى المنزل»** or **«استلام من المكتبة»**. A pickup order has no wilaya, address or shipping cost; in the pipeline «قيد الشحن» reads **«جاهز للاستلام»** and «مسلَّمة» reads **«تم الاستلام»**. Press «جاهز للاستلام» when it is ready on the shelf and send the ready-made WhatsApp message (it uses the shop name and address from «المتجر والباقة»). «تعديل الطلب» can switch an order between the two.
+
+### Notifications (the bell 🔔)
+
+The bell in the top bar lists everything that needs you, newest first, with an unread count:
+
+| Event | When |
+|---|---|
+| 🛒 New web order | at once (also Telegram + this device) |
+| 📚 New «اطلب كتابًا» request | at once |
+| ⏰ Order not confirmed yet | 12 h after it was placed (we promise a call within 24 h) |
+| 📦 Pickup ready but not collected | after 3 days |
+| 📣 Social posting needs you | when a channel pauses (urgent) or in the evening digest |
+
+Each event goes to three places: the bell, Telegram (if `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` are set), and **this device** — open the bell → «تفعيل» to get notifications on the phone or computer you are using (on iPhone: add the dashboard to the home screen first). «تجربة» sends a test.
+
+**Customers** get a push on their phone at every status change if they tapped «نبّهني بحالة طلبي» (confirmation screen, /track, «طلباتي») — guests too. The WhatsApp button stays for everyone else.
+
 ## 6. Lead → Order conversion
 
 A "request" (طلب عميل) is a lead from the public site. To turn it into a real order:

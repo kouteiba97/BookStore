@@ -100,6 +100,8 @@ model Store {
   counters       StoreCounter[]
   homeSections   HomeSection[]
   customers      Customer[]
+  notifications  AdminNotification[]
+  pushTargets    PushTarget[]
 
   socialSettings SocialSettings?
   socialChannels SocialChannel[]
@@ -464,6 +466,7 @@ model Order {
 
   store    Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
   customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  pushTargets PushTarget[]
   items    OrderItem[]
   request  Request?
 
@@ -504,6 +507,7 @@ model Customer {
   store       Store                @relation(fields: [storeId], references: [id], onDelete: Cascade)
   orders      Order[]
   resetTokens PasswordResetToken[]
+  pushTargets PushTarget[]
 
   @@unique([storeId, phone])
   @@unique([storeId, email])
@@ -819,4 +823,70 @@ model SocialPost {
   @@unique([storeId, platform, scheduledAt])
   @@index([storeId, status, scheduledAt])
   @@index([bookId, platform, scheduledAt])
+}
+
+// ================= NOTIFICATIONS =================
+
+/// Something the shop owner should see or act on: a new order, a book
+/// request, an order waiting too long for its confirmation call, a paused
+/// social channel… Shown in the dashboard's bell; the same event also goes
+/// to Telegram and to the owner's devices (web push).
+model AdminNotification {
+  id      String @id @default(uuid())
+  storeId String
+
+  /// order_new | request_new | order_waiting | social | …
+  kind   String
+  title  String
+  body   String
+  /// Dashboard path to open, e.g. /admin/orders/<id>.
+  link   String?
+  urgent Boolean @default(false)
+  /// One notification per key (e.g. "order_waiting:<orderId>"), so a sweep
+  /// that runs every 10 minutes never repeats itself.
+  key    String?
+
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, key])
+  @@index([storeId, createdAt])
+}
+
+/// A browser that asked for push notifications (Web Push, free, no app):
+/// the owner's devices (audience "admin"), a guest following one order
+/// (orderId), or a customer account following all its orders (customerId).
+model PushTarget {
+  id      String @id @default(uuid())
+  storeId String
+
+  audience String // admin | order | customer
+  endpoint String
+  p256dh   String
+  auth     String
+
+  orderId    String?
+  customerId String?
+
+  failures  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  order    Order?    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, audience])
+  @@index([orderId])
+  @@index([customerId])
+  @@index([endpoint])
+}
+
+/// Small server-wide values the API creates for itself (e.g. the Web Push
+/// key pair), so nothing has to be configured by hand.
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }

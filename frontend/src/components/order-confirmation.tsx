@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { OrderTimeline } from "@/components/order-timeline";
+import { NotifyMe } from "@/components/notify-me";
 import { formatDzd } from "@/lib/format";
 import type { PlacedOrder } from "@/lib/types";
 import { whatsappNumber } from "@/lib/store-info";
@@ -47,6 +48,8 @@ export function OrderConfirmation({
         <p className="mb-3 text-xs font-semibold text-muted-foreground">ماذا يحدث الآن؟</p>
         <OrderTimeline step={order.status.step} cancelled={order.status.cancelled} phone={order.phone} fulfillment={order.fulfillment} />
       </div>
+
+      <NotifyMe reference={order.reference} phone={order.phone} />
 
       <OrderSummary order={order} />
 
