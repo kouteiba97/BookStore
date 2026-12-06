@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PushService } from './push.service';
 import { sendTelegram } from './telegram';
+import { siteBase } from '../utils/site-url';
 
 export interface OwnerEvent {
   storeId: string;
@@ -55,7 +56,7 @@ export class AdminNotifier {
     }
 
     {
-      const admin = process.env.ADMIN_URL?.trim().replace(/\/+$/, '');
+      const admin = siteBase(process.env.ADMIN_URL);
       const tg = e.telegram ?? [e.title, '', e.body, ...(admin && e.link ? ['', `${admin}${e.link}`] : [])].join('\n');
       await Promise.all([
         tg === false ? Promise.resolve(false) : sendTelegram(tg, !!e.urgent).catch(() => false),

@@ -3,6 +3,7 @@
 // Pure functions — no Prisma, no Nest — so every rule here is unit-tested.
 
 import { randomInt } from 'crypto';
+import { siteBase } from '../utils/site-url';
 
 /**
  * Algerian phone, written the way people type it: 0555123456, 05 55 12 34 56,
@@ -195,7 +196,7 @@ export function newOrderAlert(o: {
   const lines = o.items.map(
     (it) => `• ${it.title}${it.quantity > 1 ? ` × ${it.quantity}` : ''} — ${it.unitPrice > 0 ? dzd(it.unitPrice * it.quantity) : 'بلا سعر'}`,
   );
-  const base = o.adminUrl?.trim().replace(/\/+$/, '');
+  const base = siteBase(o.adminUrl);
   return [
     `🛒 طلب جديد ${o.reference}`,
     '',

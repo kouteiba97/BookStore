@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { StoreResolver } from '../../../common/tenant/store-resolver.service';
 import { hashResetToken } from '../../shop/account/account.service';
+import { siteBase } from '../../../common/utils/site-url';
 
 /** Orders that count as money in (same rule as reports). */
 const SOLD = ['confirmed', 'shipped', 'delivered'] as const;
@@ -110,7 +111,7 @@ export class CustomersService {
       this.prisma.passwordResetToken.create({ data: { customerId: id, tokenHash: hashResetToken(token), expiresAt } }),
     ]);
 
-    const site = (process.env.STOREFRONT_URL ?? 'http://localhost:5173').replace(/\/$/, '');
+    const site = siteBase(process.env.STOREFRONT_URL) ?? 'http://localhost:5173';
     return {
       url: `${site}/account/reset?token=${token}`,
       expiresAt,

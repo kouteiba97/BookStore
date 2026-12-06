@@ -13,6 +13,7 @@ import { DryRunMetaApi, MetaGraphClient, type MetaApi } from './meta-graph.clien
 import { SocialNotifier } from './notifier.service';
 import { algeriaDate, algeriaToUtc, calendarOrDefault, slotsBetween, weekday, type Platform } from './schedule';
 import { decryptToken, encryptToken } from './token-crypto';
+import { siteBase } from '../../../common/utils/site-url';
 
 /**
  * The auto-poster. One call to `tick()` does everything that is due, and is
@@ -419,7 +420,7 @@ export class SocialAutopostService {
   }
 
   captionFor(storeName: string, book: PostBook, platform: Platform, at: Date, newArrival = false): string {
-    const link = process.env.STOREFRONT_URL?.trim().replace(/\/+$/, '');
+    const link = siteBase(process.env.STOREFRONT_URL);
     const meta = buildSocialMetadata(
       {
         title: book.title,

@@ -15,6 +15,7 @@ import { thumbUrlFor } from '../../../common/utils/cover-image';
 import { safeEntryName, ZipWriter, type ZipSink } from '../../../common/utils/zip-writer';
 import { ExportSocialContentDto, MAX_EXPORT_BOOKS, SocialFilterDto } from './social-content.dto';
 import { buildSocialMetadata, metadataText } from './social-post';
+import { siteBase } from '../../../common/utils/site-url';
 
 // ── Limits ─────────────────────────────────────────────────
 
@@ -345,7 +346,7 @@ export class SocialContentService {
 
   /** Public storefront origin, when configured, for a link back to each book. */
   private storefrontLink(): string | null {
-    const raw = process.env.STOREFRONT_URL?.trim().replace(/\/+$/, '');
+    const raw = siteBase(process.env.STOREFRONT_URL);
     return raw && /^https?:\/\//.test(raw) ? raw : null;
   }
 }
