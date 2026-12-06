@@ -91,6 +91,7 @@ Perf/test tooling: `scripts/perf/` — `seed-perf-store.ts` (throwaway N-book st
 
 ## Key references
 
+- **Project status, owner to-do reminders, next steps: [docs/project-status.md](docs/project-status.md) — read first; remind the owner of unticked items.**
 - Book data model (Quick Add fields): [docs/book-data-model.md](docs/book-data-model.md)
 - Product plan (phases, packs): [docs/product-plan.md](docs/product-plan.md)
 - Audit & R2/upgrade plan: [docs/app-audit-and-upgrade-plan.md](docs/app-audit-and-upgrade-plan.md)
