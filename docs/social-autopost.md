@@ -24,6 +24,7 @@ mode (unit specs + `scripts/social-autopost-sim.js`, 22 scenario checks). The ow
 | 2d | Mobile: `admin_app/lib/screens/social_autopost.dart` in BookStoreMobile (المزيد ← النشر التلقائي) — channel health + resume, queue actions, run now. Token connect and calendar stay web-only | ✅ done (needs a new APK build) |
 | — | Owner's Meta setup (portfolio «مكتبة البيان», app «Elbayan Autopost» Live, system user `autopost`, never-expiring token, Telegram bot @elbayanstoreBot) | ✅ done 6 Dec 2026 — queue planned, first posts Mon 7 Dec 20:30 FB / 21:15 IG |
 | — | Check the first real posts are public (open the Page logged out) | ⏳ owner, 7 Dec |
+| 2e | Only books **with a price** are posted; owner **skip** = the book rests 14 days (`SocialSkip`) and another book takes the slot; queued captions follow the book (price, stock, description, hashtags) until they go out — `refreshQueue`, hand-written ones (`captionEdited`) are kept; a book that loses its price / stock / cover leaves the queue. Hashtags: store + category + author + the owner's own (`SocialSettings.hashtags`, admin «وسومك الخاصة»); Instagram 5, Facebook 3 | ✅ done 7 Dec 2026 |
 | later | Optional AI hook line in captions (facts only — never invent claims about a religious book; needs an API key and owner approval of cost) | not started |
 | 3 | Learning loop: pull per-post reach nightly (Graph post insights), 5 posts in the best slot / 2 in test slots per week, move the main slot after 4–8 weeks (separate profiles for normal, summer, Ramadan) | later — needs a few weeks of real posts first |
 
@@ -48,9 +49,13 @@ safe to call any time; `SocialTicker` calls it every 10 min inside the API,
 `node dist/social-tick.js` runs it once (cron / manual), and «تشغيل الآن» in the admin calls
 it too.
 
-1. **Plan** the next 14 days: one post per free slot. Books must have an https cover and be
-   `available` or `rare` (or have no stock status recorded), never stock 0; a book is not
-   posted again on the same platform for 120 days; books with a description go first; two
+0. **Refresh the queue**: each queued post (not yet handed to Meta, or a Facebook post in Meta's
+   scheduler, which is taken back) gets its caption rebuilt from the book as it is now, unless
+   the owner wrote it by hand; a book that is no longer eligible leaves the queue.
+1. **Plan** the next 14 days: one post per free slot. Books must have a **price**, an https
+   cover and be `available` or `rare` (or have no stock status recorded), never stock 0; a book is not
+   posted again on the same platform for 120 days (a missed slot does not count), nor for 14
+   days after the owner skipped it; books with a description go first; two
    posts in a row avoid the same category. Before planning, **new arrivals** (added in the
    last 3 days, not yet posted) take over the next slot ≥ 1 h away from an older book.
 2. **Approve** drafts after `autoApproveHours` (default 48 h) unless the owner skipped them.

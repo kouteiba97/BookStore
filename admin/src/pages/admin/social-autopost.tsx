@@ -363,7 +363,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function SetupNotes({ status, onChange }: { status: SocialAutopostStatus; onChange: () => void }) {
   const toast = useToast();
   const save = useMutation({
-    mutationFn: (h: number) => updateAutopostSettings(h),
+    mutationFn: (body: { autoApproveHours?: number; hashtags?: string[] }) => updateAutopostSettings(body),
     onSuccess: () => {
       toast.success("تم الحفظ");
       onChange();
@@ -384,7 +384,7 @@ function SetupNotes({ status, onChange }: { status: SocialAutopostStatus; onChan
         <select
           className={`${selectClass} w-auto`}
           value={status.autoApproveHours}
-          onChange={(e) => save.mutate(Number(e.target.value))}
+          onChange={(e) => save.mutate({ autoApproveHours: Number(e.target.value) })}
           disabled={save.isPending}
           aria-label="مهلة الاعتماد التلقائي"
         >
@@ -394,6 +394,7 @@ function SetupNotes({ status, onChange }: { status: SocialAutopostStatus; onChan
           <option value={72}>بعد 72 ساعة</option>
         </select>
       </div>
+      <HashtagsField saved={status.hashtags} saving={save.isPending} onSave={(hashtags) => save.mutate({ hashtags })} />
       {notes.length > 0 && (
         <ul className="space-y-1.5 text-xs text-amber-800">
           {notes.map((n) => (
@@ -404,6 +405,44 @@ function SetupNotes({ status, onChange }: { status: SocialAutopostStatus; onChan
         </ul>
       )}
     </Surface>
+  );
+}
+
+/**
+ * The owner's own hashtags (city, niche). Each post already carries the
+ * store, the book's category and its author; these come after.
+ */
+function HashtagsField({ saved, saving, onSave }: { saved: string[]; saving: boolean; onSave: (tags: string[]) => void }) {
+  const initial = saved.map((t) => `#${t}`).join(" ");
+  const [text, setText] = useState(initial);
+  useEffect(() => setText(initial), [initial]);
+  const tags = text
+    .split(/[\s,،]+/)
+    .map((t) => t.replace(/^#+/, "").trim())
+    .filter(Boolean);
+  const changed = tags.join(" ") !== saved.join(" ");
+  return (
+    <div className="space-y-1.5 border-t border-border/60 pt-3">
+      <label htmlFor="own-hashtags" className="text-sm font-semibold">
+        وسومك الخاصة
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="own-hashtags"
+          className={`${inputClass} flex-1`}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="#قسنطينة #كتب_شرعية"
+        />
+        <Button size="sm" onClick={() => onSave(tags.slice(0, 5))} disabled={!changed || saving}>
+          حفظ
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        كل منشور يحمل وسم المكتبة وتصنيف الكتاب ومؤلفه، ثم وسومك هذه (المدينة، تخصص المكتبة…). إنستغرام: 5 وسوم كحد أقصى،
+        فيسبوك: 3. الوسوم المحددة تصل لقرّاء أكثر من العامة مثل #كتب.
+      </p>
+    </div>
   );
 }
 
@@ -433,7 +472,7 @@ function Queue({ posts, loading, onChange }: { posts: SocialQueuePost[]; loading
       ) : days.length === 0 ? (
         <EmptyState
           title="لا توجد منشورات مخططة بعد"
-          description='تُخطط تلقائياً في التشغيل القادم (كل 10 دقائق)، أو اضغط "تشغيل الآن". يلزم كتب لها غلاف وحالتها متوفر أو نادر.'
+          description='تُخطط تلقائياً في التشغيل القادم (كل 10 دقائق)، أو اضغط "تشغيل الآن". يلزم كتب لها سعر وغلاف، وحالتها متوفر أو نادر.'
         />
       ) : (
         <div className="space-y-5">
@@ -459,8 +498,9 @@ function PostRow({ post, onChange }: { post: SocialQueuePost; onChange: () => vo
   const [editing, setEditing] = useState(false);
   const act = useMutation({
     mutationFn: (body: { action?: "approve" | "skip" | "replace"; caption?: string }) => updateAutopostPost(post.id, body),
-    onSuccess: () => {
+    onSuccess: (_r, body) => {
       setEditing(false);
+      if (body.action === "skip") toast.success("تخطّيته: لن يُقترح هذا الكتاب قبل أسبوعين، وأخذ كتاب آخر مكانه إن وُجد.");
       onChange();
     },
     onError: (e) => toast.error(apiError(e, "تعذّر الحفظ")),

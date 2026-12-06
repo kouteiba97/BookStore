@@ -57,6 +57,10 @@ const IG_PREPARE_LEAD_MS = 30 * MIN;
 const LATE_LIMIT_MS = 3 * HOUR;
 /** The same book is not posted again on a platform within this time. */
 const REPOST_AFTER_MS = 120 * DAY;
+/** A book the owner skipped from the queue is not picked again for this long. */
+export const SKIP_COOLDOWN_MS = 14 * DAY;
+/** Marks a post the owner deleted on Facebook (its book is not posted again soon). */
+const DELETED_ON_FACEBOOK = 'حُذف من فيسبوك';
 const RETRY_DELAYS_MS = [5 * MIN, 15 * MIN, HOUR, 3 * HOUR];
 const PAUSE_AFTER_FAILURES = 5;
 const THROTTLE_PAUSE_MS = HOUR;
@@ -166,6 +170,9 @@ export class SocialAutopostService {
 
     try {
       const ctx = await this.context(store.id, now);
+      // Queued posts follow their book first: today's price and stock; a book
+      // that can no longer be posted frees its slot for the planner below.
+      await this.refreshQueue(ctx);
       // New arrivals first, so the planner does not park them two weeks out.
       await this.promoteNewArrivals(ctx);
       await this.plan(ctx);
@@ -287,14 +294,94 @@ export class SocialAutopostService {
     }
   }
 
+  /**
+   * Until a post goes out it follows its book: the caption is rebuilt from
+   * today's price, stock and description (and the owner's hashtags) unless
+   * the owner wrote it by hand, and a book that can no longer be posted — its
+   * price removed, sold out, cover gone — leaves the queue so the planner
+   * fills the slot again. Facebook posts already in Meta's scheduler are taken
+   * back first. Posts mid-retry are left alone (a retry looks its post up on
+   * Facebook by the caption).
+   */
+  private async refreshQueue(ctx: Ctx): Promise<void> {
+    const posts = await this.prisma.socialPost.findMany({
+      where: {
+        storeId: ctx.storeId,
+        scheduledAt: { gt: ctx.now },
+        attempts: 0,
+        OR: [{ status: { in: ['draft', 'approved'] } }, { status: 'scheduled', platform: 'facebook' }],
+      },
+    });
+    if (!posts.length) return;
+    const bookIds = [...new Set(posts.map((p) => p.bookId))];
+    const [books, stillEligible] = await Promise.all([
+      this.loadBooks(bookIds),
+      this.prisma.book.findMany({
+        where: { AND: [this.eligibleWhere(ctx.storeId), { id: { in: bookIds } }] },
+        select: { id: true },
+      }),
+    ]);
+    const eligible = new Set(stillEligible.map((b) => b.id));
+
+    for (const post of posts) {
+      const platform = post.platform as Platform;
+      const book = books.get(post.bookId);
+      const keep = !!book && eligible.has(post.bookId);
+      const caption =
+        book && keep && !post.captionEdited
+          ? this.captionFor(ctx.storeName, book, platform, post.scheduledAt, {
+              newArrival: post.newArrival,
+              tags: ctx.settings.hashtags,
+            })
+          : post.caption;
+      if (keep && caption === post.caption) continue;
+
+      if (post.status === 'scheduled' && post.remoteId) {
+        if (!this.running(ctx, 'facebook')) continue;
+        const pageToken = await this.facebookPageToken(ctx);
+        if (!pageToken) continue;
+        try {
+          await this.meta.deletePost(pageToken, post.remoteId);
+        } catch (err) {
+          if (!(err instanceof GraphApiError && err.info.code === 100)) {
+            ctx.report.notes.push(`facebook: could not take back a scheduled post to update it (${errorText(err)})`);
+            continue;
+          }
+        }
+      }
+
+      if (!keep) {
+        await this.prisma.socialPost.delete({ where: { id: post.id } });
+        ctx.report.notes.push(`${platform}: «${book?.title ?? post.bookId}» left the queue (no price, out of stock or no cover)`);
+        continue;
+      }
+      await this.prisma.socialPost.update({
+        where: { id: post.id },
+        data: { caption, ...(post.status === 'scheduled' ? { status: 'approved', remoteId: null } : {}) },
+      });
+    }
+  }
+
   /** Books eligible for a new post on this platform, best first. */
   async pickCandidates(storeId: string, platform: Platform, count: number, now: Date, previousCategory: string | null, exclude: string[] = []) {
-    const recent = await this.prisma.socialPost.findMany({
-      where: { storeId, platform, scheduledAt: { gte: new Date(now.getTime() - REPOST_AFTER_MS) } },
-      select: { bookId: true },
-      distinct: ['bookId'],
-    });
-    const excluded = [...new Set([...recent.map((r) => r.bookId), ...exclude])];
+    const [recent, skips] = await Promise.all([
+      // A book that went out (or is queued) is not posted again for a while.
+      // One that never went out — its slot was missed — may come back; one
+      // the owner deleted from Facebook may not.
+      this.prisma.socialPost.findMany({
+        where: {
+          storeId,
+          platform,
+          scheduledAt: { gte: new Date(now.getTime() - REPOST_AFTER_MS) },
+          OR: [{ status: { not: 'skipped' } }, { error: DELETED_ON_FACEBOOK }],
+        },
+        select: { bookId: true },
+        distinct: ['bookId'],
+      }),
+      // Books the owner skipped from the queue, for a while.
+      this.prisma.socialSkip.findMany({ where: { storeId, platform, until: { gt: now } }, select: { bookId: true } }),
+    ]);
+    const excluded = [...new Set([...recent.map((r) => r.bookId), ...skips.map((r) => r.bookId), ...exclude])];
     const base: Prisma.BookWhereInput = {
       ...this.eligibleWhere(storeId),
       ...(excluded.length ? { id: { notIn: excluded } } : {}),
@@ -314,14 +401,16 @@ export class SocialAutopostService {
   }
 
   /**
-   * Books that may be posted at all: a public https cover (Meta fetches the
-   * picture itself) and something a customer can get — available or rare,
+   * Books that may be posted at all: a price, a public https cover (Meta
+   * fetches the picture itself) and something a customer can get — available or rare,
    * or no stock status recorded (the web Quick-Add leaves it off by default).
    * Never "on request", never a counted stock of zero.
    */
   private eligibleWhere(storeId: string): Prisma.BookWhereInput {
     return {
       storeId,
+      // A post without a price brings questions instead of orders.
+      price: { gt: 0 },
       imageUrl: this.meta.dryRun ? { not: null } : { startsWith: 'https://' },
       OR: [
         { inventory: { is: null } },
@@ -399,7 +488,12 @@ export class SocialAutopostService {
           where: { id: target.id },
           data: {
             bookId: book.id,
-            caption: this.captionFor(ctx.storeName, book, platform, target.scheduledAt, true),
+            caption: this.captionFor(ctx.storeName, book, platform, target.scheduledAt, {
+              newArrival: true,
+              tags: ctx.settings.hashtags,
+            }),
+            captionEdited: false,
+            newArrival: true,
             imageUrl: platform === 'facebook' ? book.imageUrl : null,
             status: target.status === 'draft' ? 'draft' : 'approved',
             remoteId: null,
@@ -419,7 +513,13 @@ export class SocialAutopostService {
     return new Map(rows.map((b) => [b.id, b]));
   }
 
-  captionFor(storeName: string, book: PostBook, platform: Platform, at: Date, newArrival = false): string {
+  captionFor(
+    storeName: string,
+    book: PostBook,
+    platform: Platform,
+    at: Date,
+    opts: { newArrival?: boolean; tags?: string[] } = {},
+  ): string {
     const link = siteBase(process.env.STOREFRONT_URL);
     const meta = buildSocialMetadata(
       {
@@ -440,7 +540,8 @@ export class SocialAutopostService {
       whatsapp: process.env.WHATSAPP_NUMBER,
       bookLink: link && /^https?:\/\//.test(link) ? `${link}/books/${book.id}` : null,
       seed: `${book.id}:${at.toISOString()}`,
-      newArrival,
+      newArrival: opts.newArrival,
+      ownTags: opts.tags,
     });
   }
 
@@ -466,7 +567,7 @@ export class SocialAutopostService {
           scheduledAt: at,
           status: autoApproveAt <= now ? 'approved' : 'draft',
           autoApproveAt,
-          caption: this.captionFor(storeName, book, platform, at),
+          caption: this.captionFor(storeName, book, platform, at, { tags: settings.hashtags }),
           imageUrl: platform === 'facebook' ? book.imageUrl : null,
         },
       });
@@ -672,7 +773,7 @@ export class SocialAutopostService {
         }
         if (err instanceof GraphApiError && err.info.code === 100) {
           // Deleted on Facebook by a person — respect it.
-          await this.prisma.socialPost.update({ where: { id: post.id }, data: { status: 'skipped', error: 'حُذف من فيسبوك' } });
+          await this.prisma.socialPost.update({ where: { id: post.id }, data: { status: 'skipped', error: DELETED_ON_FACEBOOK } });
           ctx.report.skipped++;
         }
       }

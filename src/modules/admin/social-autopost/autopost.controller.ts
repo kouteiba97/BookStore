@@ -38,7 +38,7 @@ export class SocialAutopostController {
 
   @Patch('settings')
   settings(@Body() dto: SettingsDto) {
-    return this.service.updateSettings(dto.autoApproveHours);
+    return this.service.updateSettings(dto);
   }
 
   @Put('calendar')

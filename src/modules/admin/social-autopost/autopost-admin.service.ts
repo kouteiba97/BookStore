@@ -11,8 +11,8 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { StoreResolver } from '../../../common/tenant/store-resolver.service';
 import { StorageService } from '../../storage/storage.service';
 import { thumbUrlFor } from '../../../common/utils/cover-image';
-import { PLAN_DAYS, PLATFORMS, SocialAutopostService } from './autopost.service';
-import { ChannelDto, UpdatePostDto } from './autopost.dto';
+import { PLAN_DAYS, PLATFORMS, SKIP_COOLDOWN_MS, SocialAutopostService } from './autopost.service';
+import { ChannelDto, SettingsDto, UpdatePostDto } from './autopost.dto';
 import { GraphApiError } from './meta-errors';
 import { SocialNotifier } from './notifier.service';
 import { algeriaDate, calendarOrDefault, parseCalendar, slotsBetween, type Platform } from './schedule';
@@ -63,6 +63,7 @@ export class SocialAutopostAdminService {
       instagram: settings.igUserId ? { id: settings.igUserId, username: settings.igUsername } : null,
       token: { expiresAt: settings.tokenExpiresAt, checkedAt: settings.tokenCheckedAt },
       autoApproveHours: settings.autoApproveHours,
+      hashtags: settings.hashtags,
       lastTickAt: settings.lastTickAt,
       channels: PLATFORMS.map((platform) => {
         const c = channels.find((x) => x.platform === platform)!;
@@ -201,9 +202,20 @@ export class SocialAutopostAdminService {
     return this.status();
   }
 
-  async updateSettings(autoApproveHours: number) {
+  async updateSettings(dto: SettingsDto) {
     const storeId = await this.storeId();
-    await this.prisma.socialSettings.update({ where: { storeId }, data: { autoApproveHours } });
+    const hashtags =
+      dto.hashtags === undefined
+        ? undefined
+        : [...new Set(dto.hashtags.map((t) => t.replace(/^#+/, '').trim()).filter(Boolean))].slice(0, 5);
+    await this.prisma.socialSettings.update({
+      where: { storeId },
+      data: {
+        ...(dto.autoApproveHours !== undefined ? { autoApproveHours: dto.autoApproveHours } : {}),
+        ...(hashtags ? { hashtags } : {}),
+      },
+    });
+    // Queued captions pick the new tags up on the next run.
     return this.status();
   }
 
@@ -255,30 +267,25 @@ export class SocialAutopostAdminService {
       await this.takeBackFromMeta(storeId, post);
     }
 
+    // Skip = "not this book for now": the book rests for two weeks on this
+    // platform and another one takes the slot (or it stays free until the
+    // planner finds one).
     if (dto.action === 'skip') {
-      await this.prisma.socialPost.update({ where: { id }, data: { status: 'skipped', error: 'تخطاه المالك', remoteId: null } });
-      return { ok: true };
+      const until = new Date(Date.now() + SKIP_COOLDOWN_MS);
+      await this.prisma.socialSkip.upsert({
+        where: { storeId_platform_bookId: { storeId, platform: post.platform, bookId: post.bookId } },
+        create: { storeId, platform: post.platform, bookId: post.bookId, until },
+        update: { until },
+      });
+      const replaced = await this.giveSlotToAnotherBook(storeId, post);
+      if (!replaced) await this.prisma.socialPost.delete({ where: { id } });
+      return { ok: true, replaced };
     }
 
     if (dto.action === 'replace') {
-      const [pick] = await this.engine.pickCandidates(storeId, post.platform as Platform, 1, new Date(), null, [post.bookId]);
-      if (!pick) throw new ConflictException('لا يوجد كتاب آخر صالح للنشر');
-      const book = (await this.engine.loadBooks([pick.id])).get(pick.id)!;
-      const store = await this.prisma.store.findUniqueOrThrow({ where: { id: storeId }, select: { name: true } });
-      await this.prisma.socialPost.update({
-        where: { id },
-        data: {
-          bookId: book.id,
-          caption: this.engine.captionFor(store.name, book, post.platform as Platform, post.scheduledAt),
-          imageUrl: post.platform === 'facebook' ? book.imageUrl : null,
-          status: post.status === 'draft' ? 'draft' : 'approved',
-          remoteId: null,
-          containerId: null,
-          attempts: 0,
-          nextAttemptAt: null,
-          error: null,
-        },
-      });
+      if (!(await this.giveSlotToAnotherBook(storeId, post))) {
+        throw new ConflictException('لا يوجد كتاب آخر صالح للنشر (كتاب له سعر وغلاف ومتوفر)');
+      }
       return { ok: true };
     }
 
@@ -289,11 +296,45 @@ export class SocialAutopostAdminService {
         // An edited caption that Meta had already scheduled was taken back
         // above; the next run hands the new version over.
         ...(dto.caption !== undefined
-          ? { caption: dto.caption.trim(), ...(post.status === 'scheduled' ? { status: 'approved', remoteId: null } : {}) }
+          ? {
+              caption: dto.caption.trim(),
+              // Written by hand: never rebuilt from the book again.
+              captionEdited: true,
+              ...(post.status === 'scheduled' ? { status: 'approved', remoteId: null } : {}),
+            }
           : {}),
       },
     });
     return { ok: true };
+  }
+
+  /** Put another eligible book in this post's slot. False when there is none. */
+  private async giveSlotToAnotherBook(storeId: string, post: SocialPost): Promise<boolean> {
+    const platform = post.platform as Platform;
+    const [pick] = await this.engine.pickCandidates(storeId, platform, 1, new Date(), null, [post.bookId]);
+    if (!pick) return false;
+    const book = (await this.engine.loadBooks([pick.id])).get(pick.id)!;
+    const [store, settings] = await Promise.all([
+      this.prisma.store.findUniqueOrThrow({ where: { id: storeId }, select: { name: true } }),
+      this.prisma.socialSettings.findUnique({ where: { storeId }, select: { hashtags: true } }),
+    ]);
+    await this.prisma.socialPost.update({
+      where: { id: post.id },
+      data: {
+        bookId: book.id,
+        caption: this.engine.captionFor(store.name, book, platform, post.scheduledAt, { tags: settings?.hashtags }),
+        captionEdited: false,
+        newArrival: false,
+        imageUrl: platform === 'facebook' ? book.imageUrl : null,
+        status: post.status === 'draft' ? 'draft' : 'approved',
+        remoteId: null,
+        containerId: null,
+        attempts: 0,
+        nextAttemptAt: null,
+        error: null,
+      },
+    });
+    return true;
   }
 
   // ── Calendar ─────────────────────────────────────────────

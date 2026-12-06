@@ -506,6 +506,8 @@ export interface SocialAutopostStatus {
   instagram: { id: string; username: string | null } | null;
   token: { expiresAt: string | null; checkedAt: string | null };
   autoApproveHours: number;
+  /** The owner's own hashtags (without "#"), added to every post. */
+  hashtags: string[];
   lastTickAt: string | null;
   channels: SocialChannelStatus[];
   calendar: SocialCalendar;
@@ -554,8 +556,8 @@ export const disconnectAutopost = () =>
 export const updateAutopostChannel = (platform: SocialPlatform, body: { enabled?: boolean; resume?: boolean }) =>
   adminApi.patch(`/social-autopost/channels/${platform}`, body).then((r) => r.data as SocialAutopostStatus);
 
-export const updateAutopostSettings = (autoApproveHours: number) =>
-  adminApi.patch("/social-autopost/settings", { autoApproveHours }).then((r) => r.data as SocialAutopostStatus);
+export const updateAutopostSettings = (body: { autoApproveHours?: number; hashtags?: string[] }) =>
+  adminApi.patch("/social-autopost/settings", body).then((r) => r.data as SocialAutopostStatus);
 
 export const updateAutopostCalendar = (calendar: SocialCalendar) =>
   adminApi

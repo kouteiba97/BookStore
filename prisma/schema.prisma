@@ -106,6 +106,7 @@ model Store {
   socialSettings SocialSettings?
   socialChannels SocialChannel[]
   socialPosts    SocialPost[]
+  socialSkips    SocialSkip[]
 }
 
 // ================= STOREFRONT HOME =================
@@ -207,6 +208,7 @@ model Book {
   stockMovements StockMovement[]
   homeSections   HomeSectionBook[]
   socialPosts    SocialPost[]
+  socialSkips    SocialSkip[]
 
   @@index([storeId, title])
   @@index([titleNormalized])
@@ -464,11 +466,11 @@ model Order {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  store    Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customer    Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
   pushTargets PushTarget[]
-  items    OrderItem[]
-  request  Request?
+  items       OrderItem[]
+  request     Request?
 
   @@unique([storeId, invoiceNumber])
   @@unique([storeId, reference])
@@ -741,6 +743,10 @@ model SocialSettings {
   /// Drafts publish by themselves after this many hours unless the owner skips them.
   autoApproveHours Int @default(48)
 
+  /// The owner's own hashtags (without "#"), added to every post after the
+  /// ones taken from the book — e.g. the city, the shop's niche.
+  hashtags String[] @default([])
+
   /// Lease that keeps two runs of the job from overlapping.
   tickLockedUntil DateTime?
   lastTickAt      DateTime?
@@ -797,9 +803,13 @@ model SocialPost {
   scheduledAt   DateTime
   autoApproveAt DateTime?
 
-  caption  String
+  caption       String
+  /// The owner wrote this caption by hand: never rebuilt from the book.
+  captionEdited Boolean @default(false)
+  /// Announced as «وصل حديثاً» (kept when the caption is rebuilt).
+  newArrival    Boolean @default(false)
   /// The picture sent (Instagram: the 4:5 framed copy, made on first use).
-  imageUrl String?
+  imageUrl      String?
 
   /// Facebook post id / Instagram media id once scheduled or published.
   remoteId    String?
@@ -823,6 +833,23 @@ model SocialPost {
   @@unique([storeId, platform, scheduledAt])
   @@index([storeId, status, scheduledAt])
   @@index([bookId, platform, scheduledAt])
+}
+
+/// A book the owner skipped from the queue: its post is removed (the slot is
+/// planned again) and the book is not picked again on that platform until
+/// `until`.
+model SocialSkip {
+  storeId   String
+  platform  SocialPlatform
+  bookId    String
+  until     DateTime
+  createdAt DateTime       @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  book  Book  @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@id([storeId, platform, bookId])
+  @@index([bookId])
 }
 
 // ================= NOTIFICATIONS =================

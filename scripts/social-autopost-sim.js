@@ -38,6 +38,7 @@ const { PrismaService } = dist('prisma/prisma.service');
 const { TenantModule } = dist('common/tenant/tenant.module');
 const { StorageModule } = dist('modules/storage/storage.module');
 const { SocialAutopostEngineModule } = dist('modules/admin/social-autopost/social-autopost.module');
+const { NotifyCoreModule } = dist('common/notify/notify.module');
 const { SocialAutopostService } = dist('modules/admin/social-autopost/autopost.service');
 const { SocialNotifier } = dist('modules/admin/social-autopost/notifier.service');
 const { GraphApiError } = dist('modules/admin/social-autopost/meta-errors');
@@ -50,7 +51,7 @@ const check = (ok, label) => {
 };
 
 class Mod {}
-Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, TenantModule, StorageModule, SocialAutopostEngineModule] })(Mod);
+Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, TenantModule, StorageModule, NotifyCoreModule, SocialAutopostEngineModule] })(Mod);
 
 (async () => {
   const app = await NestFactory.createApplicationContext(Mod, { logger: ['error'] });
@@ -113,14 +114,19 @@ Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, Tenan
   const anyBook = await db.book.findFirst({ where: { storeId: simStore.id } });
   const addedAt = local('2026-11-17T16:02');
   const fresh = await db.book.create({
-    data: { title: 'كتاب وصل اليوم', storeId: simStore.id, categoryId: anyBook.categoryId, imageUrl: 'https://covers.example.com/covers/new.jpg', createdAt: addedAt },
+    data: { title: 'كتاب وصل اليوم', storeId: simStore.id, categoryId: anyBook.categoryId, imageUrl: 'https://covers.example.com/covers/new.jpg', price: 1800, createdAt: addedAt },
   }); // no stock status recorded, like the web Quick-Add default
+  // Same, but no price yet: never posted (a post without a price brings questions, not orders).
+  const unpriced = await db.book.create({
+    data: { title: 'كتاب بلا سعر', storeId: simStore.id, categoryId: anyBook.categoryId, imageUrl: 'https://covers.example.com/covers/no-price.jpg', createdAt: addedAt },
+  });
   const soldOut = await db.book.create({
     data: {
       title: 'كتاب نفد',
       storeId: simStore.id,
       categoryId: anyBook.categoryId,
       imageUrl: 'https://covers.example.com/covers/sold-out.jpg',
+      price: 1200,
       createdAt: addedAt,
       inventory: { create: { storeId: simStore.id, status: 'available', stock: 0 } },
     },
@@ -135,6 +141,7 @@ Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, Tenan
   );
   check(calls.includes('deletePost') && promotedFb.status === 'scheduled', 'the Meta-scheduled post it replaced was taken back, the new one handed over');
   check((await db.socialPost.count({ where: { bookId: soldOut.id } })) === 0, 'a sold-out book (stock 0) is never posted');
+  check((await db.socialPost.count({ where: { bookId: unpriced.id } })) === 0, 'a book with no price is never posted');
 
   // ── Network error on a Facebook publish: retried, never duplicated ──
   // Turn one approved FB post into a "due now" post and make the first call fail.

@@ -55,6 +55,18 @@ describe('captions', () => {
     expect(excerpt('  ')).toBeNull();
   });
 
+  it('uses specific hashtags: store, category, author, then the owner\'s own', () => {
+    const tagsOf = (t: string) => t.split('\n').pop()!.split(' ');
+    const ig = tagsOf(buildCaption(book, { platform: 'instagram', seed: 'a', ownTags: ['قسنطينة', '#كتب_شرعية'] }));
+    expect(ig).toEqual(['#مكتبة_البيان', '#الحديث_وعلومه', '#الإمام_النووي', '#قسنطينة', '#كتب_شرعية']);
+    // Without tags of its own, Instagram falls back to two general ones.
+    const plain = tagsOf(buildCaption(book, { platform: 'instagram', seed: 'a' }));
+    expect(plain).toEqual(['#مكتبة_البيان', '#الحديث_وعلومه', '#الإمام_النووي', '#كتب', '#الجزائر']);
+    // Facebook: three at most — hashtags do little there.
+    const fb = tagsOf(buildCaption(book, { platform: 'facebook', seed: 'a', ownTags: ['قسنطينة', 'كتب_شرعية'] }));
+    expect(fb).toEqual(['#مكتبة_البيان', '#الحديث_وعلومه', '#قسنطينة']);
+  });
+
   it('makes hashtags from Arabic names', () => {
     expect(hashtag('دار ابن حزم')).toBe('#دار_ابن_حزم');
     expect(hashtag('الحديث وعلومه')).toBe('#الحديث_وعلومه');

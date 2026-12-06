@@ -7,8 +7,12 @@ import type { Platform } from './schedule';
  * claim about a work would be worse than no caption).
  *
  * Several templates rotate so the Page does not repeat itself word for word
- * (Meta reduces the reach of repetitive content). At most five hashtags, as
- * Meta's own guidance on original content advises.
+ * (Meta reduces the reach of repetitive content).
+ *
+ * Hashtags are specific rather than huge (#كتب holds millions of posts and
+ * buries a small shop's in minutes): the store, the book's category, its
+ * author, then the owner's own tags (city, niche). Instagram gets five —
+ * that is where hashtags bring readers; Facebook three, where they do little.
  */
 
 export interface CaptionContext {
@@ -21,12 +25,16 @@ export interface CaptionContext {
   seed: string;
   /** Just added to the store: announce it as a new arrival. */
   newArrival?: boolean;
+  /** The owner's own hashtags (city, niche), with or without "#". */
+  ownTags?: string[] | null;
 }
 
 const MAX_DESCRIPTION = 420;
 /** Instagram's own limit is 2,200; Facebook's is far higher. */
 const MAX_CAPTION = 2_200;
-const MAX_HASHTAGS = 5;
+const MAX_HASHTAGS: Record<Platform, number> = { instagram: 5, facebook: 3 };
+/** Used on Instagram only when the owner set no tags of their own. */
+const FALLBACK_TAGS = ['#كتب', '#الجزائر'];
 
 /** Cut long prose at a sentence or word boundary. */
 export function excerpt(text: string | null, max = MAX_DESCRIPTION): string | null {
@@ -49,9 +57,16 @@ export function hashtag(text: string): string | null {
   return body.length >= 2 && body.length <= 40 ? `#${body}` : null;
 }
 
-function hashtags(m: SocialPostMetadata): string {
-  const tags = [hashtag(m.store.name), m.category ? hashtag(m.category) : null, '#كتب', '#مكتبة', '#الجزائر'];
-  return [...new Set(tags.filter((t): t is string => !!t))].slice(0, MAX_HASHTAGS).join(' ');
+function hashtags(m: SocialPostMetadata, ctx: CaptionContext): string {
+  const own = (ctx.ownTags ?? []).map(hashtag).filter((t): t is string => !!t);
+  const store = hashtag(m.store.name);
+  const category = m.category ? hashtag(m.category) : null;
+  const author = m.authors[0] ? hashtag(m.authors[0]) : null;
+  const tags =
+    ctx.platform === 'facebook'
+      ? [store, category, own[0] ?? null]
+      : [store, category, author, ...(own.length ? own : FALLBACK_TAGS)];
+  return [...new Set(tags.filter((t): t is string => !!t))].slice(0, MAX_HASHTAGS[ctx.platform]).join(' ');
 }
 
 function stableIndex(seed: string, n: number): number {
@@ -116,7 +131,7 @@ export function buildCaption(m: SocialPostMetadata, ctx: CaptionContext): string
   lines.push('', orderLine(ctx));
   // Links are clickable on Facebook only; on Instagram they are noise.
   if (ctx.platform === 'facebook' && ctx.bookLink) lines.push(`🔗 ${ctx.bookLink}`);
-  lines.push('', hashtags(m));
+  lines.push('', hashtags(m, ctx));
 
   const text = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return text.length <= MAX_CAPTION ? text : text.slice(0, MAX_CAPTION - 1) + '…';

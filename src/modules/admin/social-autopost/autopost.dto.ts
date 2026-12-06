@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 export class ConnectDto {
   /** Business Manager system-user token (never-expiring). */
@@ -46,8 +46,17 @@ export class CalendarDto {
 
 export class SettingsDto {
   /** 0 = publish without waiting for the owner. */
+  @IsOptional()
   @IsInt()
   @Min(0)
   @Max(168)
-  autoApproveHours!: number;
+  autoApproveHours?: number;
+
+  /** The owner's own hashtags (city, niche), with or without "#". */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  hashtags?: string[];
 }
