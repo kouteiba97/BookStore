@@ -13,8 +13,7 @@ choice: `reports/Facebook posting times Algeria automation.md` (+ raw notes in
 ## Status — handoff (read this first in a new session)
 
 **Phases 1 and 2 (backend + web) are on `master` (Nov 2026).** Tested end to end in dry-run
-mode (unit specs + `scripts/social-autopost-sim.js`, 22 scenario checks). It has **not yet
-posted to a real Meta account** — that needs the owner's one-time setup below.
+mode (unit specs + `scripts/social-autopost-sim.js`, 22 scenario checks). The owner's Meta setup was done on 6 Dec 2026; the first real posts are planned for 7 Dec.
 
 | Phase | What | State |
 |---|---|---|
@@ -23,7 +22,8 @@ posted to a real Meta account** — that needs the owner's one-time setup below.
 | 2b | Evening digest: non-urgent messages wait for one silent Telegram message at 19:30; Thursday adds a weekly summary. Urgent ones (channel paused) still go out at once | ✅ done |
 | 2c | Books with no stock status (web Quick-Add default) are postable; stock = 0 and «حسب الطلب» never are | ✅ done |
 | 2d | Mobile: `admin_app/lib/screens/social_autopost.dart` in BookStoreMobile (المزيد ← النشر التلقائي) — channel health + resume, queue actions, run now. Token connect and calendar stay web-only | ✅ done (needs a new APK build) |
-| — | Owner's Meta setup + first real post + check it is public | ⏳ owner |
+| — | Owner's Meta setup (portfolio «مكتبة البيان», app «Elbayan Autopost» Live, system user `autopost`, never-expiring token, Telegram bot @elbayanstoreBot) | ✅ done 6 Dec 2026 — queue planned, first posts Mon 7 Dec 20:30 FB / 21:15 IG |
+| — | Check the first real posts are public (open the Page logged out) | ⏳ owner, 7 Dec |
 | later | Optional AI hook line in captions (facts only — never invent claims about a religious book; needs an API key and owner approval of cost) | not started |
 | 3 | Learning loop: pull per-post reach nightly (Graph post insights), 5 posts in the best slot / 2 in test slots per week, move the main slot after 4–8 weeks (separate profiles for normal, summer, Ramadan) | later — needs a few weeks of real posts first |
 
