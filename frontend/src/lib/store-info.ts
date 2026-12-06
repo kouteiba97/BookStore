@@ -33,11 +33,16 @@ export const whatsappNumber =
 
 /**
  * The shop's social pages, for the /links page the business-card QR code
- * opens. Each is set per deployment; one left empty is simply not shown, so
- * a page can be added later without a code change.
+ * opens, and the footer. Each is set per deployment (Instagram defaults to
+ * مكتبة البيان's); one left empty is simply not shown, so a page can be added
+ * later without a code change.
  */
 export const storeSocial = [
   { key: "facebook", label: "فيسبوك", url: import.meta.env.VITE_FACEBOOK_URL as string | undefined },
-  { key: "instagram", label: "إنستغرام", url: import.meta.env.VITE_INSTAGRAM_URL as string | undefined },
+  {
+    key: "instagram",
+    label: "إنستغرام",
+    url: (import.meta.env.VITE_INSTAGRAM_URL as string | undefined) ?? "https://www.instagram.com/maktabat.elbayan/",
+  },
   { key: "tiktok", label: "تيك توك", url: import.meta.env.VITE_TIKTOK_URL as string | undefined },
 ].filter((s): s is { key: "facebook" | "instagram" | "tiktok"; label: string; url: string } => Boolean(s.url?.trim()));

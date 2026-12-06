@@ -3,6 +3,8 @@ import { LogoMark } from "@/components/logo";
 import { features } from "@/lib/features";
 import StoreMap from "@/components/store-map";
 import { AccountButton, CartButton } from "@/components/cart-buttons";
+import { SocialIconLink } from "@/components/social-icon";
+import { storeSocial } from "@/lib/store-info";
 
 export default function Layout() {
   const { pathname } = useLocation();
@@ -64,6 +66,13 @@ export default function Layout() {
             <p className="mt-3 max-w-md text-sm leading-relaxed text-gold-light/90">
               مكتبة متخصصة في الكتب الشرعية والعلوم الإسلامية والمراجع الأكاديمية. نوفّر لك ما تحتاجه من مصادر موثوقة.
             </p>
+            {storeSocial.length > 0 && (
+              <div className="mt-4 flex gap-2">
+                {storeSocial.map((s) => (
+                  <SocialIconLink key={s.key} kind={s.key} url={s.url} label={s.label} />
+                ))}
+              </div>
+            )}
           </div>
           <div>
             <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-gold-light/90">روابط</p>
