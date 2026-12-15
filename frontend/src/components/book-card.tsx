@@ -68,8 +68,13 @@ export default function BookCard({ book }: { book: Book }) {
   return (
     <div className="group flex flex-col overflow-hidden rounded-xl border border-border/50 bg-card shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
 
-      {/* ── Cover image ── */}
-      <div className="relative aspect-[4/5] w-full overflow-hidden rounded-t-xl">
+      {/* ── Cover image (opens the book, like «عرض التفاصيل») ── */}
+      <Link
+        to={`/books/${book.id}`}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="relative block aspect-[4/5] w-full overflow-hidden rounded-t-xl"
+      >
         {src ? (
           <img
             src={src}
@@ -96,7 +101,7 @@ export default function BookCard({ book }: { book: Book }) {
             {status.label}
           </span>
         )}
-      </div>
+      </Link>
 
       {/* ── Info block ── */}
       <div className="flex flex-1 flex-col gap-2 p-3">
@@ -110,7 +115,9 @@ export default function BookCard({ book }: { book: Book }) {
 
         {/* Title */}
         <h3 className="text-[13px] font-bold leading-snug text-foreground line-clamp-2">
-          {book.title}
+          <Link to={`/books/${book.id}`} tabIndex={-1} className="transition-colors hover:text-primary">
+            {book.title}
+          </Link>
         </h3>
 
         {/* Author + Price row */}
