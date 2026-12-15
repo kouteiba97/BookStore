@@ -52,7 +52,7 @@ it too.
 0. **Refresh the queue**: each queued post (not yet handed to Meta, or a Facebook post in Meta's
    scheduler, which is taken back) gets its caption rebuilt from the book as it is now, unless
    the owner wrote it by hand; a book that is no longer eligible leaves the queue.
-1. **Plan** the next 14 days: one post per free slot. Books must have a **price**, an https
+1. **Plan** the next 14 days: one post per free slot. Books must have a **price** when the store shows prices (with «السعر عند الطلب», since 15 Dec 2026, none is needed and the caption says so), an https
    cover and be `available` or `rare` (or have no stock status recorded), never stock 0; a book is not
    posted again on the same platform for 120 days (a missed slot does not count), nor for 14
    days after the owner skipped it; books with a description go first; two

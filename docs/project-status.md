@@ -14,11 +14,11 @@ Last updated: **6 December 2026**. Read this first when picking the work up agai
 | Mobile | `store_app` + `admin_app` v1.1.0+2 code pushed to `BookStoreMobile` (in step with the web) | APKs still to build on Windows (see below) |
 
 ### Auto-posting rules agreed on 6 Dec 2026
-- Only books **with a price, a cover, in stock**, not posted in the last 120 days.
+- Books **with a cover, in stock**, not posted in the last 120 days. Since 15 Dec 2026 (prices hidden) **any such book** is posted — no price needed, captions say «السعر عند الطلب — راسلونا» (owner confirmed). If prices are shown again, only priced books are posted.
 - «تخطٍّ» frees the day for another book; the skipped book rests 14 days.
 - Queued captions follow the book's **current** price/stock until they go out (unless the caption was edited by hand).
 - Hashtags: store + category (+ author on IG) + the owner's own tags («وسومك الخاصة», up to 5). IG ≤ 5 tags, FB ≤ 3.
-- If there are not enough eligible books, the digest says so — adding prices fixes it; planning resumes by itself.
+- If there are not enough eligible books, the digest says so — adding covers/stock (or prices, when prices are shown) fixes it; planning resumes by itself.
 
 ## ⏳ Owner to-do (reminders)
 
