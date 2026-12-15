@@ -1,3 +1,4 @@
+import { BookPrice } from "@/components/price-tag";
 import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import BookCard from "@/components/book-card";
@@ -249,15 +250,8 @@ export default function BookPage() {
             </div>
           )}
 
-          {/* Price */}
-          {book.price != null && (
-            <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold text-primary">
-                {book.price.toLocaleString("ar-DZ")}
-              </span>
-              <span className="text-sm font-semibold text-primary/80">دج</span>
-            </div>
-          )}
+          {/* Price, or «السعر عند الطلب» when the shop hides it */}
+          <BookPrice book={book} size="page" />
 
           {/* CTA */}
           <div className="mt-2 flex flex-col gap-2">

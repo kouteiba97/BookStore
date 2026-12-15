@@ -15,7 +15,10 @@ export interface Book {
   thumbUrl?: string | null;
   /** Small versions of `images`, same order (null where there is none). */
   thumbs?: (string | null)[];
+  /** Absent when the shop hides it — then `priceOnRequest` is true. */
   price?: number | null;
+  /** The shop hides this book's price: show «السعر عند الطلب». */
+  priceOnRequest?: boolean;
   inventory: Inventory | null;
   category: Category | null;
 
@@ -172,6 +175,10 @@ export interface PublicOrder {
     thumbUrl: string | null;
   }[];
   hasUnpricedItems: boolean;
+  /** Placed with hidden prices: amounts read 0 until the shop's quote. */
+  priceOnRequest?: boolean;
+  /** The shop sent its price (the order may still be pending). */
+  quoted?: boolean;
   subtotal: number;
   discount: number;
   shippingCost: number;
@@ -200,6 +207,7 @@ export interface QuotedBook {
   id: string;
   title: string;
   price: number | null;
+  priceOnRequest?: boolean;
   imageUrl: string | null;
   thumbUrl: string | null;
   status: Inventory["status"] | null;

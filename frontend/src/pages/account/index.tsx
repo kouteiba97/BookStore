@@ -76,7 +76,7 @@ function MyOrders() {
 
 function OrderCard({ order }: { order: PublicOrder }) {
   const [open, setOpen] = useState(false);
-  const priced = order.status.step >= 1;
+  const priced = order.status.step >= 1 || !!order.quoted;
   return (
     <li className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
       <button
@@ -98,7 +98,7 @@ function OrderCard({ order }: { order: PublicOrder }) {
             {order.items.length === 1 ? order.items[0].title : `${order.items.length} كتب`}
           </p>
         </div>
-        <span className="shrink-0 text-sm font-bold">{priced ? formatDzd(order.total) : <span className="text-xs font-medium text-muted-foreground">بانتظار التأكيد</span>}</span>
+        <span className="shrink-0 text-sm font-bold">{priced ? formatDzd(order.total) : <span className="text-xs font-medium text-muted-foreground">{order.priceOnRequest ? "بانتظار السعر" : "بانتظار التأكيد"}</span>}</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true">
           <path d="m6 9 6 6 6-6" />
         </svg>
@@ -106,7 +106,7 @@ function OrderCard({ order }: { order: PublicOrder }) {
       {open && (
         <div className="flex flex-col gap-4 border-t border-border/60 p-4">
           {!order.status.cancelled && (
-            <OrderTimeline step={order.status.step} carrier={order.carrier} trackingNumber={order.trackingNumber} fulfillment={order.fulfillment} />
+            <OrderTimeline step={order.status.step} carrier={order.carrier} trackingNumber={order.trackingNumber} fulfillment={order.fulfillment} priceOnRequest={order.priceOnRequest} quoted={order.quoted} />
           )}
           <OrderSummary order={order} />
         </div>

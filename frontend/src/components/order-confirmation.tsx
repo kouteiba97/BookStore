@@ -1,3 +1,5 @@
+import { listWord, t } from "@/lib/strings";
+import { PriceOnRequestBadge } from "@/components/price-tag";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { OrderTimeline } from "@/components/order-timeline";
@@ -21,10 +23,11 @@ export function OrderConfirmation({
 }) {
   // The API builds the message with the shop's number; if the server has none
   // configured, the storefront's own number still gives the customer a way in.
+  const request = !!order.priceOnRequest;
   const waUrl =
     order.whatsappUrl ??
     `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-      `السلام عليكم، أرسلت طلبًا من الموقع رقمه ${order.reference}\nأرجو تأكيد الطلب. شكرًا.`,
+      `السلام عليكم، أرسلت طلبًا من الموقع رقمه ${order.reference}\n${request ? listWord(true, "waAsk") : "أرجو تأكيد الطلب. شكرًا."}`,
     )}`;
   return (
     <div className="flex flex-col gap-5" dir="rtl">
@@ -38,6 +41,7 @@ export function OrderConfirmation({
         <h2 className="font-heading text-xl font-bold text-foreground">تم استلام طلبك</h2>
         <p className="text-sm text-muted-foreground">
           شكرًا {order.firstName}، طلبك مسجّل عندنا.
+          {request && <span className="mt-1 block font-semibold text-foreground">{t("request.confirmBody")}</span>}
         </p>
         <ReferenceChip reference={order.reference} />
         <p className="text-[11px] text-muted-foreground">احتفظ بهذا الرقم لتتبّع طلبك.</p>
@@ -46,7 +50,7 @@ export function OrderConfirmation({
       {/* What happens now? */}
       <div className="rounded-xl border border-border/60 bg-muted/20 p-4">
         <p className="mb-3 text-xs font-semibold text-muted-foreground">ماذا يحدث الآن؟</p>
-        <OrderTimeline step={order.status.step} cancelled={order.status.cancelled} phone={order.phone} fulfillment={order.fulfillment} />
+        <OrderTimeline step={order.status.step} cancelled={order.status.cancelled} phone={order.phone} fulfillment={order.fulfillment} priceOnRequest={request} quoted={order.quoted} />
       </div>
 
       <NotifyMe reference={order.reference} phone={order.phone} />
@@ -70,7 +74,7 @@ export function OrderConfirmation({
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#1f7a4a]/30 text-sm font-semibold text-[#1f7a4a] transition-colors hover:bg-[#1f7a4a]/5"
           >
             <WhatsAppGlyph className="h-4 w-4" />
-            راسلنا على واتساب لتأكيد أسرع
+            {request ? t("request.confirmWhatsapp") : "راسلنا على واتساب لتأكيد أسرع"}
           </a>
         )}
       </div>
@@ -109,9 +113,12 @@ export function ReferenceChip({ reference }: { reference: string }) {
 }
 
 /** Lines and totals, saying plainly what is not known yet. */
-export function OrderSummary({ order }: { order: Pick<PlacedOrder, "items" | "subtotal" | "shippingCost" | "discount" | "total" | "hasUnpricedItems" | "status" | "fulfillment"> }) {
+export function OrderSummary({ order }: { order: Pick<PlacedOrder, "items" | "subtotal" | "shippingCost" | "discount" | "total" | "hasUnpricedItems" | "status" | "fulfillment" | "priceOnRequest" | "quoted"> }) {
   const pickup = order.fulfillment === "pickup";
-  const priced = order.status.step >= 1; // the shop has confirmed prices and shipping
+  // The shop has confirmed, or sent its quote: prices and shipping are known.
+  const priced = order.status.step >= 1 || !!order.quoted;
+  // A request whose quote has not come yet: no amount anywhere.
+  const awaitingQuote = !!order.priceOnRequest && !priced;
   return (
     <div className="rounded-xl border border-border/60">
       <ul className="divide-y divide-border/50">
@@ -127,11 +134,23 @@ export function OrderSummary({ order }: { order: Pick<PlacedOrder, "items" | "su
               <p className="text-xs text-muted-foreground">الكمية: {it.quantity}</p>
             </div>
             <span className="shrink-0 text-sm font-semibold text-foreground">
-              {it.unitPrice > 0 ? formatDzd(it.unitPrice * it.quantity) : <span className="text-xs font-medium text-muted-foreground">السعر عند التأكيد</span>}
+              {awaitingQuote ? (
+                <PriceOnRequestBadge />
+              ) : it.unitPrice > 0 ? (
+                formatDzd(it.unitPrice * it.quantity)
+              ) : (
+                <span className="text-xs font-medium text-muted-foreground">السعر عند التأكيد</span>
+              )}
             </span>
           </li>
         ))}
       </ul>
+      {awaitingQuote ? (
+        <p className="border-t border-border/60 bg-muted/20 px-3 py-3 text-xs leading-relaxed text-muted-foreground">
+          {t("request.totalsNote")}
+          {pickup ? " الاستلام من المكتبة مجاني." : ""}
+        </p>
+      ) : (
       <dl className="flex flex-col gap-1.5 border-t border-border/60 bg-muted/20 px-3 py-3 text-sm">
         <div className="flex justify-between">
           <dt className="text-muted-foreground">مجموع الكتب</dt>
@@ -159,6 +178,7 @@ export function OrderSummary({ order }: { order: Pick<PlacedOrder, "items" | "su
           </div>
         )}
       </dl>
+      )}
     </div>
   );
 }

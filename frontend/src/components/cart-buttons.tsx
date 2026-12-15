@@ -1,3 +1,4 @@
+import { listWord } from "@/lib/strings";
 import { Link } from "react-router-dom";
 import { useCart } from "@/lib/cart";
 import { useAccount } from "@/lib/account";
@@ -25,6 +26,7 @@ export function AccountButton() {
 /** Header button with the number of books in the basket. */
 export function CartButton() {
   const cart = useCart();
+  const name = listWord(cart.requestMode, "name");
   const warm = () => void import("@/components/cart-drawer").catch(() => undefined);
   return (
     <button
@@ -33,7 +35,8 @@ export function CartButton() {
       onPointerEnter={warm}
       onFocus={warm}
       className="relative flex h-10 w-10 items-center justify-center rounded-lg text-gold-light transition-colors hover:bg-gold/10"
-      aria-label={cart.count ? `السلة: ${cart.count} كتاب` : "السلة فارغة"}
+      aria-label={cart.count ? `${name}: ${cart.count} كتاب` : listWord(cart.requestMode, "empty")}
+      title={name}
     >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
         <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
@@ -50,10 +53,14 @@ export function CartButton() {
 
 type CartBook = Pick<Book, "id" | "title" | "price" | "thumbUrl" | "imageUrl">;
 
-/** «أضف إلى السلة» — full-width on the book page, compact on cards. */
+/**
+ * «أضف إلى السلة» — or «أضف إلى قائمة الطلب» when the shop hides prices.
+ * Full-width on the book page, compact on cards.
+ */
 export function AddToCartButton({ book, variant = "page" }: { book: CartBook; variant?: "page" | "card" | "bar" }) {
   const cart = useCart();
   const inCart = cart.has(book.id);
+  const w = (k: Parameters<typeof listWord>[1]) => listWord(cart.requestMode, k);
 
   if (variant === "card") {
     return (
@@ -68,8 +75,8 @@ export function AddToCartButton({ book, variant = "page" }: { book: CartBook; va
             ? "border-primary/30 bg-primary/10 text-primary"
             : "border-border/70 bg-card text-foreground/70 hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
         }`}
-        aria-label={inCart ? `«${book.title}» في السلة — أضف نسخة أخرى` : `أضف «${book.title}» إلى السلة`}
-        title={inCart ? "في السلة" : "أضف إلى السلة"}
+        aria-label={inCart ? `«${book.title}» ${w("inAddAnother")}` : `${w("add")}: «${book.title}»`}
+        title={inCart ? w("in") : w("add")}
       >
         <CartPlusIcon done={inCart} />
       </button>
@@ -87,7 +94,7 @@ export function AddToCartButton({ book, variant = "page" }: { book: CartBook; va
       }`}
     >
       <CartPlusIcon done={inCart} />
-      {variant === "bar" ? (inCart ? "في السلة" : "أضف للسلة") : inCart ? "في السلة — أضف نسخة" : "أضف إلى السلة"}
+      {variant === "bar" ? (inCart ? w("in") : w("addShort")) : inCart ? w("inAddAnother") : w("add")}
     </button>
   );
 }

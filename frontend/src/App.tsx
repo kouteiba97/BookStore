@@ -57,7 +57,10 @@ export default function App() {
             <Route path="books/:id" element={<BookPage />} />
             <Route path="collections/:id" element={<CollectionPage />} />
             <Route path="track" element={<TrackPage />} />
-            <Route path="checkout" element={<CheckoutPage />} />
+            <Route path="request" element={<CheckoutPage />} />
+            {/* The basket's older addresses lead to the request list. */}
+            <Route path="checkout" element={<Navigate to="/request" replace />} />
+            <Route path="cart" element={<Navigate to="/request" replace />} />
             <Route path="account" element={<Suspense fallback={pageFallback}><AccountPage /></Suspense>} />
             <Route path="account/login" element={<Suspense fallback={pageFallback}><AccountLoginPage /></Suspense>} />
             <Route path="account/reset" element={<Suspense fallback={pageFallback}><AccountResetPage /></Suspense>} />
