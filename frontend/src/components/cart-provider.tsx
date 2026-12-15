@@ -11,6 +11,8 @@ import {
   type CartApi,
   type CartLine,
 } from "@/lib/cart";
+import { useStoreSettings } from "@/lib/store-settings";
+import { listWord } from "@/lib/strings";
 
 // The drawer pulls in the dialog library; it loads the first time it opens.
 const CartDrawer = lazy(() => import("@/components/cart-drawer"));
@@ -20,6 +22,8 @@ const CartDrawer = lazy(() => import("@/components/cart-drawer"));
  * step across tabs, and shows a short «أُضيف إلى السلة» note after each add.
  */
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { requestMode } = useStoreSettings();
+  const w = useCallback((k: Parameters<typeof listWord>[1]) => listWord(requestMode, k), [requestMode]);
   const [lines, setLines] = useState<CartLine[]>(readCart);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMounted, setDrawerMounted] = useState(false);
@@ -63,6 +67,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       count,
       subtotal,
       hasUnpriced: lines.some((l) => l.price == null),
+      requestMode,
       has: (id) => lines.some((l) => l.bookId === id),
       add(book, quantity = 1) {
         const existing = lines.find((l) => l.bookId === book.id);
@@ -72,11 +77,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
             return "max-qty";
           }
           setLines((ls) => ls.map((l) => (l.bookId === book.id ? { ...l, quantity: clampQty(l.quantity + quantity) } : l)));
-          flash(book.title, "زدنا الكمية في السلة");
+          flash(book.title, w("increased"));
           return "increased";
         }
         if (lines.length >= MAX_LINES) {
-          flash(book.title, `السلة ممتلئة (${MAX_LINES} كتابًا مختلفًا كحدّ أقصى)`);
+          flash(book.title, `${w("full")} (${MAX_LINES} كتابًا مختلفًا كحدّ أقصى)`);
           return "full";
         }
         setLines((ls) => [
@@ -90,7 +95,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
             quantity: clampQty(quantity),
           },
         ]);
-        flash(book.title, "أُضيف إلى السلة");
+        flash(book.title, w("added"));
         return "added";
       },
       setQuantity: (id, q) => setLines((ls) => ls.map((l) => (l.bookId === id ? { ...l, quantity: clampQty(q) } : l))),
@@ -107,7 +112,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
             continue;
           }
           const price = toPrice(u.price);
-          if (price !== l.price) changed.push(u.title);
+          // A line saved while prices were hidden has none: getting one is not a change.
+          if (price !== l.price && l.price !== null && price !== null) changed.push(u.title);
           next.push({ ...l, title: u.title, price, thumbUrl: u.thumbUrl, imageUrl: u.imageUrl });
         }
         if (JSON.stringify(next) !== JSON.stringify(lines)) setLines(next);
@@ -117,7 +123,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       openDrawer,
       closeDrawer: () => setDrawerOpen(false),
     };
-  }, [lines, drawerOpen, flash, openDrawer]);
+  }, [lines, drawerOpen, flash, openDrawer, requestMode, w]);
 
   return (
     <CartContext.Provider value={api}>
@@ -148,7 +154,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
             onClick={openDrawer}
             className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-bold text-gold-light transition-colors hover:bg-white/20"
           >
-            عرض السلة
+            {w("view")}
           </button>
         </div>
       )}

@@ -14,7 +14,8 @@ export const EMPTY_CUSTOMER: CheckoutCustomer = {
 type Errors = Partial<Record<keyof CheckoutCustomer, string>>;
 
 /** Same rule as the API: 0555123456, +213 555 12 34 56, 00213… */
-const DZ_PHONE = /^(?:(?:\+|00)213|0)[1-9]\d{7,9}$/;
+/** A mobile number, as the API requires for orders: 05/06/07 + 8 digits, or +213. */
+const DZ_MOBILE = /^(?:(?:\+|00)213|0)[567]\d{8}$/;
 
 /**
  * Where the form starts: the logged-in profile first, then what this device
@@ -48,7 +49,7 @@ export function useCustomerForm(initial?: Partial<CheckoutCustomer>) {
     const e: Errors = {};
     if (!form.firstName.trim()) e.firstName = "الاسم مطلوب";
     if (!form.lastName.trim()) e.lastName = "اللقب مطلوب";
-    if (!DZ_PHONE.test(form.phone.replace(/[\s.\-()]/g, ""))) e.phone = "اكتب رقم هاتف جزائري صحيح، مثل \u20660555 12 34 56\u2069";
+    if (!DZ_MOBILE.test(form.phone.replace(/[\s.\-()]/g, ""))) e.phone = "اكتب رقم جوال جزائري يبدأ بـ 05 أو 06 أو 07، مثل \u20660555 12 34 56\u2069";
     if (!pickup && !form.wilaya) e.wilaya = "اختر الولاية";
     if (!pickup && form.address.trim().length < 10) e.address = "اكتب العنوان كاملًا (10 أحرف على الأقل)";
     setErrors(e);

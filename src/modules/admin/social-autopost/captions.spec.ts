@@ -33,6 +33,17 @@ describe('captions', () => {
     }
   });
 
+  it('never shows a hidden price, and says «السعر عند الطلب» instead', () => {
+    for (let i = 0; i < 20; i++) {
+      for (const platform of ['instagram', 'facebook'] as const) {
+        const text = buildCaption(book, { platform, seed: `p${i}`, whatsapp: '213555000000', priceOnRequest: true });
+        expect(text).not.toContain('2,500');
+        expect(text).not.toContain('💰');
+        expect(text).toContain('السعر عند الطلب');
+      }
+    }
+  });
+
   it('adds the book link on Facebook', () => {
     const text = buildCaption(book, { platform: 'facebook', seed: 'x', bookLink: 'https://shop.example/books/1' });
     expect(text).toContain('https://shop.example/books/1');

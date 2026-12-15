@@ -1,3 +1,4 @@
+import { PriceOnRequestBadge } from "@/components/price-tag";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -75,7 +76,13 @@ function OrderForm({ book, onPlaced, onClose }: { book: Book; onPlaced: (o: Plac
           {authorLine && <p className="line-clamp-1 text-xs text-muted-foreground">{authorLine}</p>}
         </div>
         <span className="shrink-0 text-sm font-bold text-primary">
-          {Number(book.price) > 0 ? formatDzd(Number(book.price)) : <span className="text-xs font-medium text-muted-foreground">السعر عند التأكيد</span>}
+          {book.priceOnRequest ? (
+            <PriceOnRequestBadge />
+          ) : Number(book.price) > 0 ? (
+            formatDzd(Number(book.price))
+          ) : (
+            <span className="text-xs font-medium text-muted-foreground">السعر عند التأكيد</span>
+          )}
         </span>
       </div>
 

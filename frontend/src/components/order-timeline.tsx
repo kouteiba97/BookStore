@@ -18,8 +18,14 @@ export function OrderTimeline({
   carrier,
   trackingNumber,
   fulfillment = "delivery",
+  priceOnRequest = false,
+  quoted = false,
 }: {
   step: number;
+  /** Placed with hidden prices: step 2 is the shop's quote, not a call. */
+  priceOnRequest?: boolean;
+  /** The shop has sent the total. */
+  quoted?: boolean;
   fulfillment?: "delivery" | "pickup";
   cancelled?: boolean;
   /** The customer's phone — the number the shop will call. */
@@ -34,9 +40,24 @@ export function OrderTimeline({
       body: "طلبك مسجّل عندنا، ولا تحتاج إلى فعل أي شيء آخر الآن.",
     },
     {
-      title: step >= 1 ? "تم تأكيد الطلب" : "مكالمة التأكيد",
+      title: step >= 1 ? "تم تأكيد الطلب" : priceOnRequest ? (quoted ? "أرسلنا لك السعر" : "السعر وتكلفة التوصيل") : "مكالمة التأكيد",
       body:
-        step >= 1 ? (
+        step < 1 && priceOnRequest ? (
+          quoted ? (
+            "أرسلنا لك السعر الإجمالي وتكلفة التوصيل. أكّد الطلب بالرد على رسالتنا، أو انتظر اتصالنا."
+          ) : (
+            <>
+              سنرسل لك السعر الإجمالي وتكلفة التوصيل على واتساب
+              {phone ? (
+                <>
+                  {" "}أو باتصال على{" "}
+                  <bdi dir="ltr" className="whitespace-nowrap font-semibold text-foreground">{prettyPhone(phone)}</bdi>
+                </>
+              ) : null}{" "}
+              خلال 24 ساعة (أيام العمل). لا يُؤكَّد الطلب إلا بموافقتك.
+            </>
+          )
+        ) : step >= 1 ? (
           pickup ? "أكّدنا الطلب معك ونجهّزه في المكتبة." : "أكّدنا الطلب معك ونجهّزه للشحن."
         ) : (
           <>

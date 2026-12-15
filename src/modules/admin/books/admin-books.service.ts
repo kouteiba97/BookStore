@@ -147,6 +147,8 @@ export class AdminBooksService {
         price: dto.price ?? null,
         // Kept when a client does not send it (the mobile apps do not know it).
         ...(dto.costPrice !== undefined ? { costPrice: dto.costPrice } : {}),
+        // Kept when a client does not send it (the mobile apps do not know it).
+        ...(dto.priceVisibility !== undefined ? { priceVisibility: dto.priceVisibility } : {}),
         imageUrl: gallery[0] ?? null,
         images: {
           create: gallery.map((url, position) => ({ url, position })),
@@ -251,6 +253,8 @@ export class AdminBooksService {
           price: dto.price ?? null,
         // Kept when a client does not send it (the mobile apps do not know it).
         ...(dto.costPrice !== undefined ? { costPrice: dto.costPrice } : {}),
+        // Kept when a client does not send it (the mobile apps do not know it).
+        ...(dto.priceVisibility !== undefined ? { priceVisibility: dto.priceVisibility } : {}),
           imageUrl: cover,
           categoryId,
           countryId,

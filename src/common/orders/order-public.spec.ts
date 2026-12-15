@@ -89,6 +89,21 @@ describe('whatsapp', () => {
     expect(msg).toContain('BY-482193');
     expect(msg).toContain('رياض الصالحين × 2');
   });
+
+  it('asks for the total and links each book when prices are on request', () => {
+    const msg = customerWhatsappMessage({
+      reference: 'BY-482193',
+      firstName: 'محمد',
+      lastName: 'بن علي',
+      items: [{ bookId: 'b-1', title: 'رياض الصالحين', quantity: 1 }],
+      priceOnRequest: true,
+      siteUrl: 'https://maktabat-albayan.com',
+    });
+    expect(msg).toContain('رياض الصالحين × 1');
+    expect(msg).toContain('https://maktabat-albayan.com/books/b-1');
+    expect(msg).toContain('السعر الإجمالي وتكلفة التوصيل');
+    expect(msg).not.toMatch(/دج/);
+  });
 });
 
 describe('newOrderAlert', () => {

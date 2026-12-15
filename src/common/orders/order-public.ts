@@ -11,6 +11,12 @@ import { siteBase } from '../utils/site-url';
  * stripped before matching.
  */
 export const DZ_PHONE = /^(?:(?:\+|00)213|0)[1-9]\d{7,9}$/;
+/**
+ * A mobile number — what a new web order must give (the shop calls or
+ * WhatsApps it): 05/06/07 + 8 digits, or the same after +213 / 00213.
+ * Tracking and login keep the looser DZ_PHONE so older orders still match.
+ */
+export const DZ_MOBILE = /^(?:(?:\+|00)213|0)[567]\d{8}$/;
 
 /** Remove the separators people type inside phone numbers. */
 export function stripPhone(value: string): string {
@@ -156,18 +162,25 @@ export function customerWhatsappMessage(o: {
   reference: string;
   firstName: string;
   lastName: string;
-  items: { title: string; quantity: number }[];
+  items: { bookId?: string; title: string; quantity: number }[];
   fulfillment?: FulfillmentValue;
+  /** Prices were hidden: ask the shop for the total instead of a confirmation. */
+  priceOnRequest?: boolean;
+  /** Storefront origin — adds a link to each book. */
+  siteUrl?: string;
 }): string {
   return [
     'السلام عليكم،',
     `أرسلت طلبًا من الموقع رقمه ${o.reference}`,
     '',
-    ...o.items.map((it) => `📚 ${it.title}${it.quantity > 1 ? ` × ${it.quantity}` : ''}`),
+    ...o.items.flatMap((it) => [
+      `📚 ${it.title} × ${it.quantity}`,
+      ...(o.siteUrl && it.bookId ? [`${o.siteUrl}/books/${it.bookId}`] : []),
+    ]),
     ...(o.fulfillment === 'pickup' ? ['', '🏬 سأستلمه من المكتبة'] : []),
     '',
     `👤 ${o.firstName} ${o.lastName}`.trim(),
-    'أرجو تأكيد الطلب. شكرًا.',
+    o.priceOnRequest ? 'أرجو إرسال السعر الإجمالي وتكلفة التوصيل. شكرًا.' : 'أرجو تأكيد الطلب. شكرًا.',
   ].join('\n');
 }
 

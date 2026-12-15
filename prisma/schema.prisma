@@ -34,6 +34,14 @@ enum OrderStatus {
 }
 
 /// Where a sale came from. All sales live in one register.
+/// Whether a book shows its price on the storefront. `inherit` follows the
+/// store's `showPrices` switch; `show` / `hide` override it for that book.
+enum PriceVisibility {
+  inherit
+  show
+  hide
+}
+
 enum Fulfillment {
   delivery // sent to the customer's address
   pickup // collected at the shop
@@ -84,6 +92,14 @@ model Store {
   /// Subscription pack: "starter" | "pro" | "business". Decides which
   /// features the store's admin can use (see src/common/plan/plans.ts).
   plan String @default("business")
+
+  /// Show book prices on the storefront and the store app. Off = "price on
+  /// request": customers send a list and the shop replies with the total.
+  /// Prices are always kept and the admin always sees them.
+  showPrices     Boolean @default(false)
+  /// WhatsApp number customers write to (digits, 213…). Null = the
+  /// WHATSAPP_NUMBER env value.
+  whatsappNumber String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -168,6 +184,8 @@ model Book {
   price     Decimal? @db.Decimal(10, 2)
   /// What the store paid for it. Admin-only — never sent to the storefront.
   costPrice Decimal? @db.Decimal(10, 2)
+  /// Overrides the store's `showPrices` for this book.
+  priceVisibility PriceVisibility @default(inherit)
 
   /// The spreadsheet import that created this book, if any (lets an import be undone).
   importJobId String?
@@ -462,6 +480,12 @@ model Order {
   /// The customer account that placed it, when they were logged in. Never
   /// set from a phone number match (numbers are not verified).
   customerId String?
+
+  /// Placed while at least one of its books had a hidden price: the customer
+  /// sees no amounts until the shop sends its quote (`quotedAt`) or confirms.
+  priceOnRequest Boolean   @default(false)
+  /// When the shop sent the customer the total (status stays `pending`).
+  quotedAt       DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

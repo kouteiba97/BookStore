@@ -56,6 +56,8 @@ export class AttentionTicker implements OnApplicationBootstrap, OnApplicationShu
       where: {
         channel: 'online',
         status: 'pending',
+        // Price sent: the request now waits for the customer, not the shop.
+        quotedAt: null,
         createdAt: { lt: new Date(now.getTime() - WAITING_HOURS * 3600_000) },
         // Older than a week is history, not a reminder.
         AND: [{ createdAt: { gt: new Date(now.getTime() - 7 * 24 * 3600_000) } }],

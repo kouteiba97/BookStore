@@ -13,6 +13,9 @@ export interface NamedRef {
   name: string;
 }
 
+/** `inherit` follows the store's «إظهار الأسعار» switch. */
+export type PriceVisibility = "inherit" | "show" | "hide";
+
 export interface AdminBook {
   id: string;
   title: string;
@@ -24,6 +27,8 @@ export interface AdminBook {
   price: string | null;
   /** Purchase price — admin-only. */
   costPrice?: string | null;
+  /** Storefront price display: follow the store setting, or force show / hide. */
+  priceVisibility?: PriceVisibility;
   /** The cover — always the first of `images`. */
   imageUrl: string | null;
   /** Every picture in display order; a series has one per volume. */
@@ -69,7 +74,8 @@ export interface OrderItem {
   bookTitle: string;
   unitPrice: string;
   quantity: number;
-  book?: { id: string; title: string; imageUrl: string | null; thumbUrl?: string | null };
+  /** `price`: today's catalogue price (may differ from the frozen `unitPrice`). */
+  book?: { id: string; title: string; imageUrl: string | null; thumbUrl?: string | null; price?: string | null };
 }
 
 export interface AdminOrder {
@@ -99,6 +105,10 @@ export interface AdminOrder {
   /** The storefront account that placed it, when logged in. */
   customer?: { id: string; firstName: string; lastName: string } | null;
   soldAt?: string | null;
+  /** Placed while prices were hidden: the shop sends the total. */
+  priceOnRequest?: boolean;
+  /** When the shop sent its price (status stays pending). */
+  quotedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -151,6 +161,7 @@ export interface UpsertBookPayload {
   year?: number | null;
   price?: number | null;
   costPrice?: number | null;
+  priceVisibility?: PriceVisibility;
   /** Cover only. Ignored when `imageUrls` is sent. */
   imageUrl?: string | null;
   /** The whole gallery in order (first = cover). Replaces the stored pictures. */

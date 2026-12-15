@@ -300,7 +300,7 @@ export class MoneyService {
     const storeId = await this.stores.getStoreId();
     return this.prisma.store.findUniqueOrThrow({
       where: { id: storeId },
-      select: { name: true, slug: true, phone: true, address: true, email: true, rc: true, nif: true, nis: true, art: true, invoiceFooter: true, plan: true },
+      select: { name: true, slug: true, phone: true, address: true, email: true, rc: true, nif: true, nis: true, art: true, invoiceFooter: true, plan: true, showPrices: true, whatsappNumber: true },
     });
   }
 
@@ -308,7 +308,10 @@ export class MoneyService {
     const storeId = await this.stores.getStoreId();
     const data = clean(dto);
     if (data.name !== undefined && !data.name) throw new BadRequestException('اسم المتجر مطلوب.');
+    if (data.whatsappNumber) data.whatsappNumber = waDigits(data.whatsappNumber);
     await this.prisma.store.update({ where: { id: storeId }, data });
+    // The storefront reads the price switch and the number from this cache.
+    this.stores.forgetSlugs();
     return this.profile();
   }
 
@@ -338,6 +341,12 @@ export class MoneyService {
 }
 
 /** Trim strings; empty optional text becomes null. */
+/** «0555 12 34 56» / «+213555…» → «213555123456». */
+function waDigits(v: string): string {
+  const d = v.replace(/\D/g, '');
+  return d.startsWith('0') ? `213${d.slice(1)}` : d.startsWith('213') ? d : `213${d}`;
+}
+
 function clean<T extends object>(dto: T): any {
   const out: any = {};
   for (const [k, v] of Object.entries(dto)) {

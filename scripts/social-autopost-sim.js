@@ -220,7 +220,9 @@ Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, Tenan
 async function seed(db) {
   const { encryptToken } = dist('modules/admin/social-autopost/token-crypto');
   await db.store.deleteMany({ where: { slug: 'autopost-sim' } });
-  const store = await db.store.create({ data: { name: 'مكتبة المحاكاة', slug: 'autopost-sim' } });
+  // Prices shown: the classic rules (no price → never posted). With prices hidden
+  // («السعر عند الطلب») a book needs no price; captions.spec covers that wording.
+  const store = await db.store.create({ data: { name: 'مكتبة المحاكاة', slug: 'autopost-sim', showPrices: true } });
   const cats = [];
   for (const name of ['محاكاة-حديث', 'محاكاة-فقه', 'محاكاة-تفسير', 'محاكاة-سيرة']) {
     cats.push(await db.category.upsert({ where: { name }, create: { name }, update: {} }));

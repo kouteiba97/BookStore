@@ -1,3 +1,4 @@
+import { BookPrice } from "@/components/price-tag";
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import type { Book } from "@/lib/types";
@@ -125,11 +126,7 @@ export default function BookCard({ book }: { book: Book }) {
               </span>
             </div>
           )}
-          {book.price != null && (
-            <span className="shrink-0 text-[12px] font-bold text-primary">
-              {book.price.toLocaleString("ar-DZ")} دج
-            </span>
-          )}
+          <BookPrice book={book} />
         </div>
 
         {/* Publisher • Year */}

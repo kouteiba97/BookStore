@@ -43,8 +43,11 @@ Last updated: **6 December 2026**. Read this first when picking the work up agai
 - **Phone push while the apps are closed** — needs a free Firebase project (FCM). Telegram covers the owner meanwhile.
 - **Auto-posting phase 2/3** — mobile admin port, smarter posting hours learned from reach (after a few weeks of data). See [social-autopost.md](social-autopost.md) "Status — handoff".
 - Mobile ports still pending: `store_app` home shelves, `admin_app` Quick-Add `homeSectionId`.
+- **Price-on-request mobile ports** (the apps keep working — hidden prices arrive as null/0 — but wording and tools lag): `store_app` «السعر عند الطلب» badge, «قائمة الطلب» wording, «بانتظار السعر» when `priceOnRequest && !quoted`; `admin_app` «بانتظار التسعير» / «أُرسل السعر» labels, «إرسال السعر» button (`PATCH /admin/orders/:id/quote`), the per-book «عرض السعر في المتجر» select and the settings switch.
 
 ## Recent history (Nov–Dec 2026)
+
+- 15 Dec 2026 — **Price on request** (branch `feat/price-on-request`, PR into master): prices hidden by default, «قائمة الطلب», quote sent from the order page on WhatsApp. Deploying it hides prices on the live site at once; turn them back on in «الإعدادات» if wanted.
 
 - PR #2 merged: clear order journey, cart, optional accounts, order alerts.
 - Delivery or pickup at the shop; store map points at the shop's Google Maps listing.

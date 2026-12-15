@@ -16,6 +16,8 @@ import {
 import { AdminNotifier } from '../../common/notify/admin-notifier.service';
 import { withReference } from '../../common/orders/with-reference';
 import { CreateShopOrderDto, MAX_QTY } from './dto/shop-order.dto';
+import { priceVisible } from '../../common/pricing/price-visibility';
+import { siteBase } from '../../common/utils/site-url';
 
 /** The order fields a customer may see — never cost, notes or invoice data. */
 export const publicOrderSelect = {
@@ -31,6 +33,8 @@ export const publicOrderSelect = {
   total: true,
   carrier: true,
   trackingNumber: true,
+  priceOnRequest: true,
+  quotedAt: true,
   createdAt: true,
   updatedAt: true,
   items: {
@@ -73,7 +77,7 @@ export class ShopOrdersService {
 
     const books = await this.prisma.book.findMany({
       where: { id: { in: [...wanted.keys()] }, storeId: store.id },
-      select: { id: true, title: true, price: true, costPrice: true },
+      select: { id: true, title: true, price: true, costPrice: true, priceVisibility: true },
     });
     if (books.length !== wanted.size) {
       throw new BadRequestException('بعض الكتب في طلبك لم تعد متوفرة في المتجر. حدّث السلة وأعد المحاولة.');
@@ -93,6 +97,10 @@ export class ShopOrdersService {
       };
     });
     const totals = computeOrderTotals(lines, 0);
+    // A hidden price stays hidden after checkout: the customer sees amounts
+    // only once the shop sends its quote. The lines still carry today's
+    // prices so the shop starts its quote from them.
+    const priceOnRequest = books.some((b) => !priceVisible(store, b.priceVisibility));
     const phone = normalizePhone(dto.phone)!;
     const pickup = dto.fulfillment === 'pickup';
 
@@ -115,6 +123,7 @@ export class ShopOrdersService {
           notes: dto.note ? `ملاحظة الزبون: ${dto.note}` : null,
           // Only an order placed while logged in joins the account.
           customerId,
+          priceOnRequest,
           items: { create: lines },
         },
         select: publicOrderSelect,
@@ -140,15 +149,16 @@ export class ShopOrdersService {
         lastName: dto.lastName,
         phone,
         wilaya: dto.wilaya,
-        items: view.items,
-        subtotal: view.subtotal,
+        // The owner sees the real prices, hidden or not.
+        items: lines.map((l) => ({ title: l.bookTitle, quantity: l.quantity, unitPrice: l.unitPrice })),
+        subtotal: totals.subtotal,
         fulfillment: view.fulfillment,
         note: dto.note,
         fromAccount: !!customerId,
         adminUrl: process.env.ADMIN_URL,
       }),
     });
-    const shopNumber = process.env.WHATSAPP_NUMBER?.replace(/\D/g, '');
+    const shopNumber = shopWhatsapp(store);
     return {
       ...view,
       phone,
@@ -161,6 +171,8 @@ export class ShopOrdersService {
               lastName: dto.lastName,
               items: view.items,
               fulfillment: view.fulfillment,
+              priceOnRequest,
+              siteUrl: siteBase(process.env.STOREFRONT_URL),
             }),
           )
         : null,
@@ -196,13 +208,15 @@ export class ShopOrdersService {
     if (!ids.length) return { books: [] };
     const books = await this.prisma.book.findMany({
       where: { id: { in: ids }, storeId: store.id },
-      select: { id: true, title: true, price: true, imageUrl: true, inventory: { select: { status: true } } },
+      select: { id: true, title: true, price: true, priceVisibility: true, imageUrl: true, inventory: { select: { status: true } } },
     });
     return {
       books: books.map((b) => ({
         id: b.id,
         title: b.title,
-        price: b.price === null ? null : Number(b.price),
+        // Same rule as the catalogue: a hidden price never leaves the server.
+        price: b.price === null || !priceVisible(store, b.priceVisibility) ? null : Number(b.price),
+        priceOnRequest: !priceVisible(store, b.priceVisibility),
         imageUrl: b.imageUrl,
         thumbUrl: thumbUrlFor(b.imageUrl),
         status: b.inventory?.status ?? null,
@@ -211,17 +225,35 @@ export class ShopOrdersService {
   }
 }
 
+/** The shop's WhatsApp number (digits): the store setting, else the env value. */
+export function shopWhatsapp(store: { whatsappNumber: string | null }): string | null {
+  return (store.whatsappNumber || process.env.WHATSAPP_NUMBER || '').replace(/\D/g, '') || null;
+}
+
 function notFound() {
   return new NotFoundException('لم نجد طلبًا بهذا الرقم وهذا الهاتف. تأكّد منهما وأعد المحاولة.');
 }
 
-/** The customer's view of an order. */
+/**
+ * May the customer see this order's amounts? Always, unless it was placed
+ * with hidden prices and the shop has neither sent its quote nor confirmed.
+ */
+export function orderPricesShown(o: { priceOnRequest: boolean; quotedAt: Date | null; status: string }): boolean {
+  return !o.priceOnRequest || o.quotedAt !== null || ['confirmed', 'shipped', 'delivered'].includes(o.status);
+}
+
+/**
+ * The customer's view of an order. Before the quote, amounts read 0 — what
+ * every client (web and the store app) already shows as «يُحدَّد السعر».
+ */
 export function toPublicOrder(o: PublicOrderRow) {
+  const shown = orderPricesShown(o);
+  const money = (v: Prisma.Decimal | number) => (shown ? Number(v) : 0);
   const items = o.items.map((it) => ({
     bookId: it.bookId,
     title: it.bookTitle,
     quantity: it.quantity,
-    unitPrice: Number(it.unitPrice),
+    unitPrice: money(it.unitPrice),
     imageUrl: it.book?.imageUrl ?? null,
     thumbUrl: thumbUrlFor(it.book?.imageUrl),
   }));
@@ -233,10 +265,14 @@ export function toPublicOrder(o: PublicOrderRow) {
     wilaya: o.wilaya,
     items,
     hasUnpricedItems: items.some((it) => it.unitPrice <= 0),
-    subtotal: Number(o.subtotal),
-    discount: Number(o.discount),
-    shippingCost: Number(o.shippingCost),
-    total: Number(o.total),
+    subtotal: money(o.subtotal),
+    discount: money(o.discount),
+    shippingCost: money(o.shippingCost),
+    total: money(o.total),
+    /** Placed with hidden prices: the shop replies with the total. */
+    priceOnRequest: o.priceOnRequest,
+    /** The shop sent its price (the order may still be pending). */
+    quoted: o.quotedAt !== null,
     carrier: o.carrier,
     trackingNumber: o.trackingNumber,
     createdAt: o.createdAt,

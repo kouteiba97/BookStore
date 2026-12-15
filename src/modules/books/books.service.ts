@@ -45,7 +45,7 @@ export class BooksService {
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       ...(take ? { take } : {}),
     });
-    return serializePublicBooks(books);
+    return serializePublicBooks(books, store);
   }
 
   async findOne(storeSlug: string, id: string) {
@@ -58,7 +58,7 @@ export class BooksService {
 
     if (!book) throw new NotFoundException('Book not found');
 
-    return serializePublicBook(book);
+    return serializePublicBook(book, store);
   }
 
   async search(storeSlug: string, q: string) {
@@ -96,7 +96,7 @@ export class BooksService {
       include: bookCardInclude as any,
       take: 40,
     });
-    return serializePublicBooks(books);
+    return serializePublicBooks(books, store);
   }
 
   /**
@@ -229,6 +229,6 @@ export class BooksService {
       include: bookCardInclude as any,
       take: 10,
     });
-    return serializePublicBooks(books);
+    return serializePublicBooks(books, store);
   }
 }

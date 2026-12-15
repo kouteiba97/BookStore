@@ -24,7 +24,7 @@ import { useToast } from "@/components/admin/toaster";
 import { Thumb } from "@/components/admin/thumb";
 import { useFeature } from "@/components/admin/plan-gate";
 import { CHANNEL_LABEL, PAYMENT_LABEL } from "@/lib/money-api";
-import { NotifyCustomerButton, ShippingCard } from "@/components/admin/order-customer";
+import { NotifyCustomerButton, QuoteCard, ShippingCard } from "@/components/admin/order-customer";
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
   pending: "قيد الانتظار",
@@ -182,6 +182,11 @@ export default function OrderDetailPage() {
         <p className="rounded-xl border border-border/60 bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
           تكلفة التوصيل لم تُحدَّد بعد. حدّدها في «تعديل الطلب» بعد الاتصال بالزبون، ثم أكّد الطلب.
         </p>
+      )}
+
+      {/* ── Price on request: send the quote ── */}
+      {order.status === "pending" && order.channel === "online" && (order.priceOnRequest || order.quotedAt) && (
+        <QuoteCard order={order} onEdit={() => setEditOpen(true)} />
       )}
 
       {/* ── Status pipeline ── */}

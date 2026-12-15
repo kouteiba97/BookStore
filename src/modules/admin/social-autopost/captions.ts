@@ -27,6 +27,8 @@ export interface CaptionContext {
   newArrival?: boolean;
   /** The owner's own hashtags (city, niche), with or without "#". */
   ownTags?: string[] | null;
+  /** The store hides this book's price: no amount, «السعر عند الطلب» instead. */
+  priceOnRequest?: boolean;
 }
 
 const MAX_DESCRIPTION = 420;
@@ -87,7 +89,8 @@ function facts(m: SocialPostMetadata): string[] {
 
 function orderLine(ctx: CaptionContext): string {
   const wa = ctx.whatsapp?.replace(/\D/g, '');
-  return wa ? `📩 للطلب: راسلونا على الخاص أو واتساب ${wa}` : '📩 للطلب: راسلونا على الخاص';
+  const lead = ctx.priceOnRequest ? '💬 السعر عند الطلب — ' : '📩 للطلب: ';
+  return wa ? `${lead}راسلونا على الخاص أو واتساب ${wa}` : `${lead}راسلونا على الخاص`;
 }
 
 type Template = (m: SocialPostMetadata, about: string | null) => string[];
@@ -122,7 +125,9 @@ const NEW_ARRIVAL_TEMPLATE: Template = (m, about) => [
   ...(about ? ['', about] : []),
 ];
 
-export function buildCaption(m: SocialPostMetadata, ctx: CaptionContext): string {
+export function buildCaption(meta: SocialPostMetadata, ctx: CaptionContext): string {
+  // A hidden price never reaches a post, whatever the caller passed.
+  const m = ctx.priceOnRequest ? { ...meta, price: null } : meta;
   const about = excerpt(m.description);
   const choices = m.availability?.code === 'available' ? [...TEMPLATES, IN_STOCK_TEMPLATE] : TEMPLATES;
   const template = ctx.newArrival ? NEW_ARRIVAL_TEMPLATE : choices[stableIndex(ctx.seed, choices.length)];

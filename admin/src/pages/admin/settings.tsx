@@ -12,7 +12,10 @@ const FIELDS: (keyof Form)[] = ["name", "phone", "address", "email", "rc", "nif"
 export default function SettingsPage() {
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_1.1fr]">
-      <ProfileForm />
+      <div className="flex flex-col gap-5">
+        <PricesCard />
+        <ProfileForm />
+      </div>
       <PackCard />
     </div>
   );
@@ -63,6 +66,72 @@ function ProfileForm() {
       <div className="flex justify-end">
         <Button onClick={() => save.mutate()} disabled={save.isPending || !form.name?.trim()}>{save.isPending ? "جاري الحفظ..." : "حفظ"}</Button>
       </div>
+    </Surface>
+  );
+}
+
+/**
+ * «السعر عند الطلب»: whether the storefront and the store app show prices,
+ * and the WhatsApp number customers write to. Prices themselves are never
+ * touched — each book can also override this in its own form.
+ */
+function PricesCard() {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({ queryKey: ["store-profile"], queryFn: fetchStoreProfile });
+  const [wa, setWa] = useState<string | null>(null);
+  useEffect(() => {
+    if (data) setWa(data.whatsappNumber ?? "");
+  }, [data]);
+
+  const save = useMutation({
+    mutationFn: (b: Partial<StoreProfile>) => saveStoreProfile(b),
+    onSuccess: (p, b) => {
+      qc.setQueryData(["store-profile"], p);
+      toast.success(
+        b.showPrices === undefined ? "تم حفظ رقم واتساب" : b.showPrices ? "الأسعار ظاهرة الآن في المتجر" : "الأسعار مخفية الآن — «السعر عند الطلب»",
+      );
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.message?.toString() || "تعذّر الحفظ"),
+  });
+
+  if (isLoading || !data || wa === null) return <TableSkeleton rows={3} cols={2} />;
+  const on = data.showPrices;
+
+  return (
+    <Surface className="space-y-4 p-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-base font-bold">أسعار الكتب في المتجر</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {on
+              ? "الأسعار ظاهرة للزبائن، والسلة تعرض المجموع."
+              : "الأسعار مخفية: يرى الزبون «السعر عند الطلب»، يرسل قائمة الكتب، وترسل له أنت السعر الإجمالي وتكلفة التوصيل من صفحة الطلب."}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label="إظهار الأسعار في المتجر"
+          disabled={save.isPending}
+          onClick={() => save.mutate({ showPrices: !on })}
+          className={`relative mt-1 h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60 ${on ? "bg-primary" : "bg-muted-foreground/30"}`}
+        >
+          <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "right-6" : "right-1"}`} />
+        </button>
+      </div>
+      <p className="rounded-lg bg-muted/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+        الأسعار المسجّلة تبقى محفوظة وتراها دائمًا في لوحة التحكم. يمكنك إظهار سعر كتاب بعينه أو إخفاؤه من نموذج الكتاب. يسري التغيير على المتجر خلال دقيقة.
+      </p>
+      <Field label="رقم واتساب المتجر" hint="يُرسل إليه الزبائن قوائمهم. فارغ = الرقم الافتراضي للخادم.">
+        <div className="flex gap-2">
+          <input value={wa} onChange={(e) => setWa(e.target.value)} className={inputClass} dir="ltr" placeholder="0555 12 34 56" inputMode="tel" />
+          <Button variant="secondary" onClick={() => save.mutate({ whatsappNumber: wa.trim() || null })} disabled={save.isPending || (wa.trim() || null) === (data.whatsappNumber ?? null)}>
+            حفظ
+          </Button>
+        </div>
+      </Field>
     </Surface>
   );
 }

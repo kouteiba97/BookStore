@@ -1,3 +1,6 @@
+import { listWord } from "@/lib/strings";
+import { useStoreSettings, waLink } from "@/lib/store-settings";
+import { listMessage } from "@/lib/list-message";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
@@ -9,15 +12,18 @@ import { useSavedCustomer } from "@/lib/saved-customer";
 import { apiErrorMessage, createOrder, quoteBooks } from "@/lib/queries";
 import { CustomerFields, FulfillmentChoice, PayOnDeliveryNote } from "@/components/customer-fields";
 import { CartLines, CartTotals } from "@/components/cart-lines";
-import { OrderConfirmation } from "@/components/order-confirmation";
+import { OrderConfirmation, WhatsAppGlyph } from "@/components/order-confirmation";
 import type { PlacedOrder, Fulfillment } from "@/lib/types";
 
 /**
- * /checkout — the whole basket as one order. Same form and the same promises
- * as the one-book dialog; the confirmation replaces the page once it is sent.
+ * /request — the whole list as one request (or one order, when the shop shows
+ * prices). /checkout and /cart lead here. Same form and the same promises as
+ * the one-book dialog; the confirmation replaces the page once it is sent.
  */
 export default function CheckoutPage() {
   const cart = useCart();
+  const shop = useStoreSettings();
+  const w = (k: Parameters<typeof listWord>[1]) => listWord(cart.requestMode, k);
   const saved = useSavedCustomer();
   const account = useAccount();
   const afterOrder = useAfterOrder();
@@ -80,8 +86,8 @@ export default function CheckoutPage() {
   if (!cart.lines.length) {
     return (
       <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-16 text-center" dir="rtl">
-        <h1 className="font-heading text-2xl font-bold">سلّتك فارغة</h1>
-        <p className="text-sm text-muted-foreground">أضف الكتب التي تريدها إلى السلة، ثم ارجع هنا لإرسال الطلب.</p>
+        <h1 className="font-heading text-2xl font-bold">{w("empty")}</h1>
+        <p className="text-sm text-muted-foreground">{w("emptyHint")}</p>
         <Link to="/search" className="mt-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground">
           تصفّح الكتب
         </Link>
@@ -92,16 +98,14 @@ export default function CheckoutPage() {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6" dir="rtl">
       <header>
-        <h1 className="font-heading text-2xl font-bold text-foreground">إتمام الطلب</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          أرسل طلبك، ثم يتصل بك فريق المكتبة لتأكيده. لا دفع الآن.
-        </p>
+        <h1 className="font-heading text-2xl font-bold text-foreground">{w("title")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{w("intro")}</p>
         {account.loggedIn ? (
           <p className="mt-2 text-xs text-primary">سيُحفظ هذا الطلب في «طلباتي» بحسابك.</p>
         ) : (
           <p className="mt-2 text-xs text-muted-foreground">
             لديك حساب؟{" "}
-            <Link to="/account/login?next=/checkout" className="font-semibold text-primary hover:underline">سجّل الدخول</Link>
+            <Link to="/account/login?next=/request" className="font-semibold text-primary hover:underline">سجّل الدخول</Link>
             {" "}لملء بياناتك وحفظ الطلب في حسابك — أو تابع دون حساب.
           </p>
         )}
@@ -140,9 +144,9 @@ export default function CheckoutPage() {
         {/* Basket + send — sticky on large screens */}
         <aside className="flex flex-col gap-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5 lg:sticky lg:top-24" aria-labelledby="co-basket">
           <div className="flex items-center justify-between">
-            <h2 id="co-basket" className="text-base font-bold">طلبك</h2>
+            <h2 id="co-basket" className="text-base font-bold">{cart.requestMode ? w("name") : "طلبك"}</h2>
             <button type="button" onClick={cart.openDrawer} className="text-xs font-semibold text-primary hover:underline">
-              تعديل السلة
+              {w("edit")}
             </button>
           </div>
           {repriceNote && (
@@ -170,6 +174,15 @@ export default function CheckoutPage() {
           >
             {mutation.isPending ? "جاري الإرسال…" : `إرسال الطلب (${cart.count} ${cart.count === 1 ? "كتاب" : "كتب"})`}
           </button>
+          <a
+            href={waLink(shop.whatsapp, listMessage(cart.lines, cart.requestMode))}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#1f7a4a]/30 text-sm font-semibold text-[#1f7a4a] transition-colors hover:bg-[#1f7a4a]/5"
+          >
+            <WhatsAppGlyph className="h-4 w-4" />
+            {w("whatsapp")}
+          </a>
           <PayOnDeliveryNote />
         </aside>
       </form>

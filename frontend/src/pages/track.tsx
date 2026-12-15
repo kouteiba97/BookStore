@@ -130,6 +130,8 @@ export default function TrackPage() {
                 phone={query?.phone}
                 carrier={order.carrier}
                 trackingNumber={order.trackingNumber}
+                priceOnRequest={order.priceOnRequest}
+                quoted={order.quoted}
               />
             </div>
           )}
