@@ -22,7 +22,8 @@ Last updated: **6 December 2026**. Read this first when picking the work up agai
 
 ## ⏳ Owner to-do (reminders)
 
-- [ ] **Add prices** to books (admin → الكتب → filter «بلا سعر»). ~30 priced books with covers = two weeks of posts.
+- [ ] **Add prices** to books (admin → الكتب → filter «بلا سعر»). Since 15 Dec prices are hidden on the site («السعر عند الطلب»), so posts no longer need them, but each quote starts from the book's saved price — fewer to type per request.
+- [ ] **Try a request on the live site** from a phone: add a book → «إرسال الطلب» → in admin open it → «إرسال السعر على واتساب» → check /track shows the total → cancel the test order.
 - [ ] **Hashtags**: admin → النشر التلقائي → «وسومك الخاصة», e.g. `#قسنطينة #كتب_شرعية`, then حفظ.
 - [ ] **Build the new APKs on Windows** and install them on the phones:
   ```
