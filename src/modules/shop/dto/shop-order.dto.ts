@@ -16,7 +16,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { DZ_PHONE, stripPhone } from '../../../common/orders/order-public';
+import { DZ_MOBILE, DZ_PHONE, stripPhone } from '../../../common/orders/order-public';
 
 /** Most lines one checkout may hold, and most copies of one book. */
 export const MAX_LINES = 20;
@@ -78,6 +78,12 @@ export class CustomerFieldsDto {
 }
 
 export class CreateShopOrderDto extends CustomerFieldsDto {
+  /** The shop calls or WhatsApps it back with the price: a mobile number. */
+  @Transform(({ value }) => (typeof value === 'string' ? stripPhone(value) : value))
+  @IsString()
+  @Matches(DZ_MOBILE, { message: 'رقم الهاتف غير صحيح — رقم جوال يبدأ بـ 05 أو 06 أو 07 (10 أرقام)' })
+  declare phone: string;
+
   @IsArray()
   @ArrayMinSize(1, { message: 'السلة فارغة' })
   @ArrayMaxSize(MAX_LINES, { message: `لا يمكن طلب أكثر من ${MAX_LINES} كتابًا مختلفًا في طلب واحد` })

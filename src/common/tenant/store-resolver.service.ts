@@ -46,14 +46,14 @@ export class StoreResolver {
   }
 
   /** slug → store, remembered briefly; unknown slugs are remembered too. */
-  private readonly bySlugCache = new Map<string, { store: { id: string; slug: string; name: string } | null; at: number }>();
+  private readonly bySlugCache = new Map<string, { store: PublicStore | null; at: number }>();
 
   /**
    * The store a public URL names. Every storefront request starts with this
    * lookup; stores change almost never, so a one-minute cache saves a database
    * round trip (~50 ms in production) on each of them.
    */
-  async bySlug(slug: string): Promise<{ id: string; slug: string; name: string }> {
+  async bySlug(slug: string): Promise<PublicStore> {
     const hit = this.bySlugCache.get(slug);
     if (hit && Date.now() - hit.at < SLUG_TTL_MS) {
       if (!hit.store) throw new NotFoundException('Store not found');
@@ -61,7 +61,7 @@ export class StoreResolver {
     }
     const store = await this.prisma.store.findUnique({
       where: { slug },
-      select: { id: true, slug: true, name: true },
+      select: { id: true, slug: true, name: true, showPrices: true, whatsappNumber: true },
     });
     // Bounded: random slugs from crawlers must not grow the map forever.
     if (this.bySlugCache.size >= 100) this.bySlugCache.clear();
@@ -69,6 +69,22 @@ export class StoreResolver {
     if (!store) throw new NotFoundException('Store not found');
     return store;
   }
+
+  /** Drop the slug cache so a settings change shows on the next request. */
+  forgetSlugs() {
+    this.bySlugCache.clear();
+  }
 }
 
 const SLUG_TTL_MS = 60_000;
+
+/** What public routes know about a store (cached a minute). */
+export interface PublicStore {
+  id: string;
+  slug: string;
+  name: string;
+  /** Book prices visible to the public — see common/pricing/price-visibility. */
+  showPrices: boolean;
+  /** Digits (213…), or null to use the WHATSAPP_NUMBER env value. */
+  whatsappNumber: string | null;
+}

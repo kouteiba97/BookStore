@@ -13,6 +13,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { INVENTORY_STATUSES } from '../../../../common/validation/query';
+import { PRICE_VISIBILITIES } from '../../../../common/pricing/price-visibility';
 
 export class InventoryDto {
   @IsIn(INVENTORY_STATUSES)
@@ -121,6 +122,11 @@ export class UpsertBookDto {
   @Min(0)
   @Type(() => Number)
   costPrice?: number | null;
+
+  /** Storefront price display: follow the store setting, or force show / hide. */
+  @IsOptional()
+  @IsIn(PRICE_VISIBILITIES)
+  priceVisibility?: (typeof PRICE_VISIBILITIES)[number];
 
   @IsOptional()
   @IsString()

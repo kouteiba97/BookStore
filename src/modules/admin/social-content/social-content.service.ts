@@ -1,3 +1,4 @@
+import { priceVisible } from '../../../common/pricing/price-visibility';
 import {
   BadRequestException,
   HttpException,
@@ -56,6 +57,9 @@ const exportSelect = {
   notes: true,
   year: true,
   price: true,
+  // Posts follow the storefront: a hidden price is left out of the texts.
+  priceVisibility: true,
+  store: { select: { showPrices: true } },
   imageUrl: true,
   category: { select: { name: true } },
   inventory: { select: { status: true } },
@@ -279,7 +283,7 @@ export class SocialContentService {
           description: book.description,
           notes: book.notes,
           year: book.year,
-          price: book.price,
+          price: priceVisible(book.store, book.priceVisibility) ? book.price : null,
           category: book.category,
           authors: book.authors.map((a) => a.author),
           publishers: book.publishers.map((p) => p.publisher),

@@ -131,7 +131,7 @@ export class AcademicService {
       orderBy: { title: 'asc' },
     });
 
-    return serializePublicBooks(books);
+    return serializePublicBooks(books, store);
   }
 
   /** All books under a study year, aggregated across its subjects. */
@@ -149,7 +149,7 @@ export class AcademicService {
       orderBy: { title: 'asc' },
     });
 
-    return serializePublicBooks(books);
+    return serializePublicBooks(books, store);
   }
 
   async getBooksBySubject(storeSlug: string, subjectId: string) {
@@ -169,6 +169,6 @@ export class AcademicService {
       orderBy: { title: 'asc' },
     });
 
-    return serializePublicBooks(books);
+    return serializePublicBooks(books, store);
   }
 }

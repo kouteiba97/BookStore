@@ -10,6 +10,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -131,4 +132,8 @@ export class StoreProfileDto {
   @IsOptional() @IsString() @MaxLength(40) nis?: string | null;
   @IsOptional() @IsString() @MaxLength(40) art?: string | null;
   @IsOptional() @IsString() @MaxLength(500) invoiceFooter?: string | null;
+  /** Storefront shows book prices (off = price on request). */
+  @IsOptional() @IsBoolean() showPrices?: boolean;
+  /** WhatsApp number customers write to: 213… or 05/06/07… */
+  @IsOptional() @IsString() @Matches(/^(\+?213|0)?[5-7]\d{8}$|^$/, { message: 'رقم واتساب غير صحيح' }) whatsappNumber?: string | null;
 }

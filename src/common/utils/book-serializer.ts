@@ -1,4 +1,5 @@
 import { thumbUrlFor } from './cover-image';
+import { BOOK_PRICE_FIELDS, PublicPricing, priceVisible } from '../pricing/price-visibility';
 
 /**
  * Shared shape + serializer for book reads.
@@ -80,13 +81,23 @@ export function serializeBooks(books: any[]): any[] {
  */
 const INTERNAL_FIELDS = ['costPrice', 'importJobId'] as const;
 
-/** `serializeBook` for public (storefront) responses. */
-export function serializePublicBook(book: any): any {
+/**
+ * `serializeBook` for public (storefront and store app) responses — the one
+ * place that decides what the public sees. Back-office fields are always
+ * removed; the price is removed when the store or the book hides it, and
+ * `priceOnRequest` tells the client to show «السعر عند الطلب» instead.
+ */
+export function serializePublicBook(book: any, pricing: PublicPricing): any {
   const out = serializeBook(book);
-  if (out) for (const f of INTERNAL_FIELDS) delete out[f];
+  if (!out) return out;
+  for (const f of INTERNAL_FIELDS) delete out[f];
+  const visible = priceVisible(pricing, out.priceVisibility);
+  delete out.priceVisibility;
+  if (!visible) for (const f of BOOK_PRICE_FIELDS) delete out[f];
+  out.priceOnRequest = !visible;
   return out;
 }
 
-export function serializePublicBooks(books: any[]): any[] {
-  return (books ?? []).map(serializePublicBook);
+export function serializePublicBooks(books: any[], pricing: PublicPricing): any[] {
+  return (books ?? []).map((b) => serializePublicBook(b, pricing));
 }

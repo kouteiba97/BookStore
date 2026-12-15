@@ -45,7 +45,7 @@ export class HomeSectionsService {
           title: r.title,
           subtitle: r.subtitle,
           total: r._count.books,
-          books: serializePublicBooks(r.books.map((b: any) => b.book)),
+          books: serializePublicBooks(r.books.map((b: any) => b.book), store),
         });
       } else {
         sections.push({ id: r.id, kind: r.kind, title: r.title, subtitle: r.subtitle });
@@ -74,7 +74,7 @@ export class HomeSectionsService {
       id: row.id,
       title: row.title,
       subtitle: row.subtitle,
-      books: serializePublicBooks(row.books.map((b: any) => b.book)),
+      books: serializePublicBooks(row.books.map((b: any) => b.book), store),
     };
   }
 }

@@ -1,3 +1,4 @@
+import { priceVisible } from '../../../common/pricing/price-visibility';
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, type SocialChannel, type SocialPost, type SocialSettings } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -123,6 +124,9 @@ const postBookSelect = {
   notes: true,
   year: true,
   price: true,
+  // Whether the price may be shown — the same rule as the storefront.
+  priceVisibility: true,
+  store: { select: { showPrices: true, whatsappNumber: true } },
   imageUrl: true,
   categoryId: true,
   category: { select: { name: true } },
@@ -409,15 +413,27 @@ export class SocialAutopostService {
   private eligibleWhere(storeId: string): Prisma.BookWhereInput {
     return {
       storeId,
-      // A post without a price brings questions instead of orders.
-      price: { gt: 0 },
       imageUrl: this.meta.dryRun ? { not: null } : { startsWith: 'https://' },
-      OR: [
-        { inventory: { is: null } },
+      AND: [
         {
-          inventory: {
-            is: { status: { in: ['available', 'rare'] }, OR: [{ stock: null }, { stock: { gt: 0 } }] },
-          },
+          OR: [
+            { inventory: { is: null } },
+            {
+              inventory: {
+                is: { status: { in: ['available', 'rare'] }, OR: [{ stock: null }, { stock: { gt: 0 } }] },
+              },
+            },
+          ],
+        },
+        {
+          // A shown price must exist: a post reading "no price" brings
+          // questions instead of orders. A hidden price is not needed —
+          // the post says «السعر عند الطلب» like the storefront.
+          OR: [
+            { price: { gt: 0 } },
+            { priceVisibility: 'hide' },
+            { priceVisibility: 'inherit', store: { showPrices: false } },
+          ],
         },
       ],
     };
@@ -521,13 +537,14 @@ export class SocialAutopostService {
     opts: { newArrival?: boolean; tags?: string[] } = {},
   ): string {
     const link = siteBase(process.env.STOREFRONT_URL);
+    const priceShown = priceVisible({ showPrices: book.store?.showPrices ?? true }, book.priceVisibility);
     const meta = buildSocialMetadata(
       {
         title: book.title,
         description: book.description,
         notes: book.notes,
         year: book.year,
-        price: book.price,
+        price: priceShown ? book.price : null,
         category: book.category,
         authors: book.authors.map((a) => a.author),
         publishers: book.publishers.map((p) => p.publisher),
@@ -537,11 +554,12 @@ export class SocialAutopostService {
     );
     return buildCaption(meta, {
       platform,
-      whatsapp: process.env.WHATSAPP_NUMBER,
+      whatsapp: book.store?.whatsappNumber || process.env.WHATSAPP_NUMBER,
       bookLink: link && /^https?:\/\//.test(link) ? `${link}/books/${book.id}` : null,
       seed: `${book.id}:${at.toISOString()}`,
       newArrival: opts.newArrival,
       ownTags: opts.tags,
+      priceOnRequest: !priceShown,
     });
   }
 
