@@ -103,6 +103,15 @@ The customer follows every step at `/track` (order number + phone) or in «حس�
 
 At checkout the customer picks **«توصيل إلى المنزل»** or **«استلام من المكتبة»**. A pickup order has no wilaya, address or shipping cost; in the pipeline «قيد الشحن» reads **«جاهز للاستلام»** and «مسلَّمة» reads **«تم الاستلام»**. Press «جاهز للاستلام» when it is ready on the shelf and send the ready-made WhatsApp message (it uses the shop name and address from «المتجر والباقة»). «تعديل الطلب» can switch an order between the two.
 
+### Price on request («السعر عند الطلب»)
+
+«الإعدادات» → **«أسعار الكتب في المتجر»**: off (the default) hides every price on the website and in the store app — customers see «السعر عند الطلب», build a «قائمة الطلب» and send it. On = the classic cart with prices. One book can differ: in its form, «عرض السعر في المتجر» → إظهار / إخفاء. Your prices stay saved and visible here either way. Put the shop's WhatsApp number on the same card (customers' lists are sent to it).
+
+A request arrives as a pending order marked **«بانتظار التسعير»** (filter chip on «الطلبات»; the menu badge counts orders you have not answered). On the order page the **quote card** shows every line with its price (the catalogue price is filled in; «سعر الكتالوج الآن» appears if it has changed), the delivery fee and the total:
+1. «تعديل الأسعار والتوصيل» — adjust a price, set the delivery fee.
+2. «إرسال السعر على واتساب» — opens WhatsApp with the ready message (books, prices, delivery, total, «ردّ بـ موافق») and marks the order **«أُرسل السعر»**; the customer gets a push and sees the amount on /track.
+3. When they agree, press «تأكيد» in the pipeline as usual (stock moves then). No answer → «إلغاء الطلب».
+
 ### Notifications (the bell 🔔)
 
 The bell in the top bar lists everything that needs you, newest first, with an unread count:
@@ -181,7 +190,8 @@ DELETE /admin/academic/subjects/:id
 ### Orders
 
 ```
-GET    /admin/orders?status=&channel=online|shop|import&from=YYYY-MM-DD&to=&search=&page=&pageSize=
+GET    /admin/orders?status=&stage=awaiting_quote|quoted&channel=online|shop|import&from=YYYY-MM-DD&to=&search=&page=&pageSize=
+                                        → { orders, total, counts, stages: {awaiting_quote, quoted}, totalRevenue }
 GET    /admin/orders/:id
 POST   /admin/orders                    { firstName, ..., items: [{bookId, quantity, unitPrice?}], shippingCost?, notes?, status? }
 PATCH  /admin/orders/:id                ← same body; replaces items wholesale
@@ -194,6 +204,7 @@ POST   /admin/orders/:id/invoice        → { store, order } and assigns the inv
 POST   /admin/orders/from-request/:requestId
        { items: [{bookId, quantity, unitPrice}], shippingCost?, notes? }
 PATCH  /admin/orders/:id/shipping       { carrier?, trackingNumber? }   ← shown on the customer's tracking page
+PATCH  /admin/orders/:id/quote          ← price sent on WhatsApp: sets quotedAt (pending orders only)
 ```
 
 Online orders (created here, converted from a lead, or placed on the storefront) get a `reference` (`BY-` + 6 digits, `ORDER_REF_PREFIX` env to change the prefix).

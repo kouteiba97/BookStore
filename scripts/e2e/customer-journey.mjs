@@ -3,6 +3,9 @@
  * End-to-end check of the customer journey against a LOCAL API:
  * checkout → tracking → admin confirms (stock moves) → shipped → tracking,
  * plus the cart quote and (when the account routes exist) customer accounts.
+ * Runs the classic flow with prices shown, then a «السعر عند الطلب» request
+ * with prices hidden (no amount leaks → quote → customer sees the total).
+ * The store's own price setting is restored at the end.
  *
  *   node --env-file=.env scripts/e2e/customer-journey.mjs          # run + clean up
  *   KEEP=1 node --env-file=.env scripts/e2e/customer-journey.mjs   # keep demo books for a browser check
@@ -80,6 +83,10 @@ async function main() {
   const [priced, unpriced] = made;
 
   const created = { orders: [], customers: [] };
+  // The classic flow needs prices shown; remember the store's setting.
+  const profile = (await call('GET', '/admin/store-profile', { token: admin })).data;
+  const showPricesBefore = profile?.showPrices ?? false;
+  await call('PUT', '/admin/store-profile', { token: admin, body: { showPrices: true } });
   try {
     // ── Quote ──
     const quote = await call('POST', `/${SLUG}/orders/quote`, { body: { bookIds: [priced.id, unpriced.id, 'nope'] } });
@@ -190,7 +197,9 @@ async function main() {
     } else {
       await accountChecks({ admin, priced, created });
     }
+    await requestChecks({ admin, priced, created });
   } finally {
+    await call('PUT', '/admin/store-profile', { token: admin, body: { showPrices: showPricesBefore } });
     if (KEEP) {
       console.log('KEEP=1 — leaving fixture books and orders in place.');
     } else {
@@ -210,6 +219,48 @@ async function main() {
 
   console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');
   process.exit(failures ? 1 : 0);
+}
+
+/** «السعر عند الطلب»: prices hidden, the shop answers with a quote. */
+async function requestChecks({ admin, priced, created }) {
+  await call('PUT', '/admin/store-profile', { token: admin, body: { showPrices: false } });
+  const info = await call('GET', `/${SLUG}/store-info`);
+  ok(info.data?.showPrices === false, 'store-info says prices are hidden');
+
+  const book = await call('GET', `/${SLUG}/books/${priced.id}`);
+  ok(book.status === 200 && !('price' in book.data) && book.data.priceOnRequest === true, 'book page: no price, «السعر عند الطلب»');
+  const list = await call('GET', `/${SLUG}/books?limit=50`);
+  ok(!JSON.stringify(list.data).includes('"price"'), 'book list carries no price at all');
+  const q = await call('POST', `/${SLUG}/orders/quote`, { body: { bookIds: [priced.id] } });
+  ok(q.data?.books?.[0]?.price === null && q.data.books[0].priceOnRequest === true, 'cart re-pricing returns no price');
+
+  const landline = await call('POST', `/${SLUG}/orders`, { body: { ...customer, phone: '031 12 34 56', items: [{ bookId: priced.id, quantity: 1 }] } });
+  ok(landline.status === 400, 'request needs a mobile number (landline → 400)');
+
+  const placed = await call('POST', `/${SLUG}/orders`, { body: { ...customer, items: [{ bookId: priced.id, quantity: 2 }] } });
+  ok(placed.status === 201, 'request sent → 201');
+  const ref = placed.data?.reference;
+  created.orders.push(ref);
+  ok(placed.data?.priceOnRequest === true && placed.data.quoted === false, 'request flagged price-on-request, not quoted');
+  ok(placed.data?.subtotal === 0 && placed.data.total === 0 && placed.data.items.every((i) => i.unitPrice === 0), 'confirmation shows no amount');
+  ok(!placed.data?.whatsappUrl || decodeURIComponent(placed.data.whatsappUrl).includes('السعر الإجمالي'), 'WhatsApp message asks for the total');
+
+  const row = (await call('GET', `/admin/orders?stage=awaiting_quote&search=${ref}`, { token: admin })).data?.orders?.[0];
+  ok(row?.reference === ref && row.priceOnRequest === true && !row.quotedAt, 'admin: «بانتظار التسعير»');
+  ok(Number(row?.items?.[0]?.unitPrice) === 1500, 'admin sees the real catalogue price on the line');
+
+  const quote = await call('PATCH', `/admin/orders/${row.id}/quote`, { token: admin });
+  ok(quote.status === 200 && quote.data.quotedAt, 'admin marks the quote as sent');
+  const quoted = (await call('GET', `/admin/orders?stage=quoted&search=${ref}`, { token: admin })).data;
+  ok(quoted?.orders?.[0]?.reference === ref, 'admin: «أُرسل السعر»');
+
+  const track = await call('GET', `/${SLUG}/orders/track?ref=${ref}&phone=0555123456`);
+  ok(track.data?.quoted === true && track.data.total === 3000, 'after the quote the customer sees the total');
+
+  const conf = await call('PATCH', `/admin/orders/${row.id}/status`, { token: admin, body: { status: 'confirmed' } });
+  ok(conf.status === 200, 'customer agrees → admin confirms');
+  const again = await call('PATCH', `/admin/orders/${row.id}/quote`, { token: admin });
+  ok(again.status === 400, 'no quote on a confirmed order');
 }
 
 async function accountChecks({ admin, priced, created }) {

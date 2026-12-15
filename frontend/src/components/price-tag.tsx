@@ -6,7 +6,7 @@ import type { Book } from "@/lib/types";
 export function PriceOnRequestBadge({ size = "sm" }: { size?: "sm" | "md" }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-gold-light/50 font-semibold text-[#7a5a12] ring-1 ring-gold/40 ${
+      className={`inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-gold-light/50 font-semibold text-[#7a5a12] ring-1 ring-gold/40 ${
         size === "md" ? "px-3 py-1 text-sm" : "px-2 py-0.5 text-[10.5px]"
       }`}
     >

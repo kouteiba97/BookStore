@@ -112,7 +112,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
             continue;
           }
           const price = toPrice(u.price);
-          if (price !== l.price) changed.push(u.title);
+          // A line saved while prices were hidden has none: getting one is not a change.
+          if (price !== l.price && l.price !== null && price !== null) changed.push(u.title);
           next.push({ ...l, title: u.title, price, thumbUrl: u.thumbUrl, imageUrl: u.imageUrl });
         }
         if (JSON.stringify(next) !== JSON.stringify(lines)) setLines(next);
