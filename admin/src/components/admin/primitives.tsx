@@ -113,6 +113,9 @@ const STATUS_STYLES: Record<string, string> = {
   shipped: "bg-violet-50 text-violet-700 ring-violet-200",
   delivered: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   cancelled: "bg-rose-50 text-rose-700 ring-rose-200",
+  // Price on request (pending orders)
+  awaiting_quote: "bg-orange-50 text-orange-800 ring-orange-300",
+  quoted: "bg-sky-50 text-sky-700 ring-sky-200",
   // Requests
   contacted: "bg-blue-50 text-blue-700 ring-blue-200",
   done: "bg-emerald-50 text-emerald-700 ring-emerald-200",
@@ -128,6 +131,8 @@ const STATUS_DOTS: Record<string, string> = {
   shipped: "bg-violet-400",
   delivered: "bg-emerald-500",
   cancelled: "bg-rose-400",
+  awaiting_quote: "bg-orange-500",
+  quoted: "bg-sky-400",
   contacted: "bg-blue-400",
   done: "bg-emerald-500",
   available: "bg-emerald-500",

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchStoreProfile } from "@/lib/money-api";
-import { updateOrderShipping } from "@/lib/admin-api";
+import { markOrderQuoted, updateOrderShipping } from "@/lib/admin-api";
 import type { AdminOrder } from "@/lib/admin-types";
 import { Button, Surface, inputClass } from "@/components/admin/primitives";
 import { useToast } from "@/components/admin/toaster";
@@ -156,6 +156,122 @@ export function ShippingCard({ order }: { order: AdminOrder }) {
           {save.isPending ? "جاري الحفظ…" : "حفظ بيانات الشحن"}
         </Button>
       </form>
+    </Surface>
+  );
+}
+
+// ── Price on request: the quote ─────────────────────────
+
+/**
+ * The WhatsApp message that answers a request: every book with its price,
+ * the delivery fee, the total and how to confirm.
+ */
+export function quoteMessage(order: AdminOrder, store?: { name: string } | null): string {
+  const shop = store?.name || "مكتبة البيان";
+  const ref = order.reference ? ` رقم ${order.reference}` : "";
+  const pickup = order.fulfillment === "pickup";
+  const discount = Number(order.discount ?? 0);
+  return [
+    `السلام عليكم ${order.firstName}،`,
+    `معك ${shop} بخصوص طلبك${ref}. إليك السعر:`,
+    "",
+    ...order.items.map((it) => `📚 ${it.bookTitle} × ${it.quantity} — ${dzd(Number(it.unitPrice) * it.quantity)}`),
+    "",
+    `مجموع الكتب: ${dzd(order.subtotal)}`,
+    pickup ? "الاستلام من المكتبة: مجانًا" : `التوصيل إلى ${order.wilaya}: ${Number(order.shippingCost) > 0 ? dzd(order.shippingCost) : "مجانًا"}`,
+    ...(discount > 0 ? [`تخفيض: − ${dzd(discount)}`] : []),
+    `المبلغ الإجمالي: ${dzd(order.total)} — تدفعه عند الاستلام.`,
+    "",
+    "للتأكيد ردّ على هذه الرسالة بـ «موافق»، ونجهّز طلبك فورًا.",
+    ...(order.reference ? [`تتبّع طلبك: ${PUBLIC_SITE_URL}track?ref=${order.reference}`] : []),
+  ].join("\n");
+}
+
+/**
+ * «إرسال السعر»: what the customer will be told, checked before it goes, and
+ * the button that opens WhatsApp with it and marks the request as quoted.
+ * Prices and the delivery fee are set in «تعديل الطلب».
+ */
+export function QuoteCard({ order, onEdit }: { order: AdminOrder; onEdit: () => void }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { data: store } = useQuery({ queryKey: ["store-profile"], queryFn: fetchStoreProfile, staleTime: 10 * 60_000 });
+  const mark = useMutation({
+    mutationFn: () => markOrderQuoted(order.id),
+    onSuccess: (o) => {
+      qc.setQueryData(["admin-order", order.id], o);
+      qc.invalidateQueries({ queryKey: ["admin-orders"] });
+      toast.success("سُجّل: أُرسل السعر للزبون");
+    },
+    onError: () => toast.error("لم يُسجَّل الإرسال — أعد المحاولة"),
+  });
+
+  const pickup = order.fulfillment === "pickup";
+  const unpriced = order.items.filter((it) => Number(it.unitPrice) <= 0);
+  const noShipping = !pickup && Number(order.shippingCost) === 0;
+  const href = `https://wa.me/${waNumber(order.phone)}?text=${encodeURIComponent(quoteMessage(order, store))}`;
+
+  return (
+    <Surface className="space-y-3 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-base font-bold">{order.quotedAt ? "أُرسل السعر — بانتظار موافقة الزبون" : "بانتظار التسعير"}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {order.quotedAt
+              ? `أُرسل في ${new Date(order.quotedAt).toLocaleString("ar-DZ")}. عند موافقته اضغط «تأكيد» في مسار الطلب.`
+              : "راجع الأسعار وتكلفة التوصيل، ثم أرسلها للزبون على واتساب."}
+          </p>
+        </div>
+        <Button variant="secondary" size="sm" onClick={onEdit}>تعديل الأسعار والتوصيل</Button>
+      </div>
+
+      <ul className="divide-y divide-border/50 rounded-lg ring-1 ring-border/60">
+        {order.items.map((it) => {
+          const now = it.book?.price != null ? Number(it.book.price) : null;
+          const differs = now !== null && now > 0 && now !== Number(it.unitPrice);
+          return (
+            <li key={it.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1 truncate">{it.bookTitle} <span className="text-muted-foreground">× {it.quantity}</span></span>
+              <span className="shrink-0 text-left">
+                <span className={Number(it.unitPrice) > 0 ? "font-semibold" : "font-semibold text-amber-700"}>
+                  {Number(it.unitPrice) > 0 ? dzd(Number(it.unitPrice) * it.quantity) : "بلا سعر"}
+                </span>
+                {differs && <span className="block text-[10.5px] text-muted-foreground">سعر الكتالوج الآن: {dzd(now!)}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <dl className="space-y-1 text-sm">
+        <div className="flex justify-between"><dt className="text-muted-foreground">{pickup ? "الاستلام" : `التوصيل إلى ${order.wilaya}`}</dt><dd className="font-semibold">{pickup ? "مجانًا" : Number(order.shippingCost) > 0 ? dzd(order.shippingCost) : "لم تُحدَّد"}</dd></div>
+        <div className="flex justify-between border-t border-border/60 pt-1.5"><dt className="font-bold">المبلغ الإجمالي</dt><dd className="font-bold text-primary">{dzd(order.total)}</dd></div>
+      </dl>
+
+      {unpriced.length > 0 && (
+        <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
+          {unpriced.length === 1 ? "كتاب بلا سعر" : `${unpriced.length} كتب بلا سعر`} — حدّد السعر في «تعديل الأسعار والتوصيل» قبل الإرسال.
+        </p>
+      )}
+      {unpriced.length === 0 && noShipping && (
+        <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+          تكلفة التوصيل 0 — ستُرسل «مجانًا». حدّدها أولًا إن لم يكن التوصيل مجانيًا.
+        </p>
+      )}
+
+      {unpriced.length > 0 ? (
+        <Button className="h-10 w-full" disabled>إرسال السعر على واتساب</Button>
+      ) : (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => mark.mutate()}
+          className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#1f7a4a] text-sm font-semibold text-white transition-colors hover:bg-[#19663d]"
+        >
+          {order.quotedAt ? "إعادة إرسال السعر على واتساب" : "إرسال السعر على واتساب"}
+        </a>
+      )}
+      <p className="text-center text-[11px] text-muted-foreground">يفتح واتساب برسالة جاهزة، ويصبح الطلب «أُرسل السعر». يرى الزبون المبلغ في صفحة التتبّع.</p>
     </Surface>
   );
 }

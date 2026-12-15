@@ -9,7 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { OrdersService } from './orders.service';
+import { OrdersService, QUOTE_STAGES } from './orders.service';
 import {
   ConvertRequestDto,
   CounterSaleDto,
@@ -34,6 +34,7 @@ export class OrdersController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('search') search?: string,
+    @Query('stage') stage?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
   ) {
@@ -43,6 +44,7 @@ export class OrdersController {
       from: optionalDate(from, false),
       to: optionalDate(to, true),
       search,
+      stage: optionalEnum(stage, QUOTE_STAGES, 'stage'),
       ...paging(page, pageSize),
     });
   }
@@ -78,6 +80,12 @@ export class OrdersController {
   @Patch(':id/status')
   updateStatus(@Param('id') id: string, @Body() dto: UpdateOrderStatusDto) {
     return this.service.updateStatus(id, dto.status);
+  }
+
+  /** The shop sent its price on WhatsApp: the request becomes «أُرسل السعر». */
+  @Patch(':id/quote')
+  markQuoted(@Param('id') id: string) {
+    return this.service.markQuoted(id);
   }
 
   @Patch(':id/shipping')

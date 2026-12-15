@@ -293,7 +293,9 @@ function Sidebar({
     refetchInterval: 60_000,
     staleTime: 30_000,
   });
-  const badges: Record<string, number | undefined> = { "/admin/orders": pending?.total || undefined };
+  // Pending minus those whose price was already sent (they wait on the customer).
+  const unanswered = (pending?.total ?? 0) - (pending?.stages?.quoted ?? 0);
+  const badges: Record<string, number | undefined> = { "/admin/orders": unanswered > 0 ? unanswered : undefined };
   return (
     <div className="flex h-full w-full flex-col bg-card">
       {/* Brand */}

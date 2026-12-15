@@ -19,7 +19,8 @@ import { withReference } from '../../../common/orders/with-reference';
 import { OrderUpdates } from '../../../common/notify/order-updates.service';
 
 const orderInclude = {
-  items: { include: { book: { select: { id: true, title: true, imageUrl: true } } } },
+  // Today's catalogue price beside the price frozen on the line (quotes).
+  items: { include: { book: { select: { id: true, title: true, imageUrl: true, price: true } } } },
   request: { select: { id: true } },
   customer: { select: { id: true, firstName: true, lastName: true } },
 };
@@ -53,6 +54,8 @@ export class OrdersService {
 
   async list(opts: {
     status?: string;
+    /** Price-on-request stage of pending orders. */
+    stage?: QuoteStage;
     channel?: SaleChannel;
     search?: string;
     from?: Date;
@@ -61,11 +64,12 @@ export class OrdersService {
     pageSize: number;
   }) {
     const storeId = await this.storeResolver.getStoreId();
-    const { status, channel, search, from, to, page, pageSize } = opts;
+    const { status, channel, search, from, to, page, pageSize, stage } = opts;
 
     const where: Prisma.OrderWhereInput = {
       storeId,
       ...(status ? { status: status as OrderStatus } : {}),
+      ...(stage ? quoteStageWhere(stage) : {}),
       ...(channel ? { channel } : {}),
       ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
       ...(search?.trim()
@@ -82,7 +86,7 @@ export class OrdersService {
         : {}),
     };
 
-    const [orders, total, counts, revenueAgg, channels] = await Promise.all([
+    const [orders, total, counts, revenueAgg, channels, awaitingQuote, quoted] = await Promise.all([
       this.prisma.order.findMany({
         where,
         include: orderInclude,
@@ -105,6 +109,8 @@ export class OrdersService {
         _sum: { total: true },
       }),
       this.prisma.order.groupBy({ by: ['channel'], where: { storeId }, _count: true }),
+      this.prisma.order.count({ where: { storeId, ...quoteStageWhere('awaiting_quote') } }),
+      this.prisma.order.count({ where: { storeId, ...quoteStageWhere('quoted') } }),
     ]);
 
     return {
@@ -114,6 +120,8 @@ export class OrdersService {
       pageSize,
       counts,
       channels,
+      /** Requests waiting for the shop's price, and those waiting for the customer. */
+      stages: { awaiting_quote: awaitingQuote, quoted },
       totalRevenue: Number(revenueAgg._sum.total ?? 0),
     };
   }
@@ -370,6 +378,26 @@ export class OrdersService {
   }
 
   /** Delivery company and tracking number, shown on the customer's tracking page. */
+  /**
+   * The shop has sent its price (WhatsApp, a call): the request now waits for
+   * the customer. Stays `pending` — stock moves only on confirmation. The
+   * customer sees the amounts from now on, and their phone is told.
+   */
+  async markQuoted(id: string) {
+    const storeId = await this.storeResolver.getStoreId();
+    const { count } = await this.prisma.order.updateMany({
+      where: { id, storeId, status: 'pending' },
+      data: { quotedAt: new Date() },
+    });
+    if (count === 0) {
+      const exists = await this.prisma.order.count({ where: { id, storeId } });
+      if (!exists) throw new NotFoundException('Order not found');
+      throw new BadRequestException('يُرسَل السعر لطلب في الانتظار فقط.');
+    }
+    this.orderUpdates.quoted(id);
+    return this.get(id);
+  }
+
   async updateShipping(id: string, dto: { carrier?: string | null; trackingNumber?: string | null }) {
     const storeId = await this.storeResolver.getStoreId();
     const clean = (v: string | null | undefined) => (v === undefined ? undefined : v?.trim() || null);
@@ -478,3 +506,13 @@ function money(t: ReturnType<typeof computeOrderTotals>) {
 }
 
 export type { PaymentMethod };
+
+/** Where a pending web order stands in the price-on-request flow. */
+export const QUOTE_STAGES = ['awaiting_quote', 'quoted'] as const;
+export type QuoteStage = (typeof QUOTE_STAGES)[number];
+
+export function quoteStageWhere(stage: QuoteStage): Prisma.OrderWhereInput {
+  return stage === 'awaiting_quote'
+    ? { status: 'pending', priceOnRequest: true, quotedAt: null }
+    : { status: 'pending', quotedAt: { not: null } };
+}

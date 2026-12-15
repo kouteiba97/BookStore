@@ -26,6 +26,20 @@ const LABEL: Record<OrderStatus, string> = STATUSES.reduce(
   {} as Record<OrderStatus, string>,
 );
 
+/** Price-on-request stages of a pending web order. */
+const STAGES = [
+  { value: "awaiting_quote", label: "بانتظار التسعير" },
+  { value: "quoted", label: "أُرسل السعر" },
+] as const;
+type Stage = (typeof STAGES)[number]["value"];
+
+/** Badge key and label: a pending request shows where its quote stands. */
+function orderBadge(o: AdminOrder): { key: string; label: string } {
+  if (o.status === "pending" && o.quotedAt) return { key: "quoted", label: "أُرسل السعر" };
+  if (o.status === "pending" && o.priceOnRequest) return { key: "awaiting_quote", label: "بانتظار التسعير" };
+  return { key: o.status, label: LABEL[o.status] };
+}
+
 export default function OrdersPage() {
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("search") ?? "");
   const [status, setStatus] = useState<string>("");
@@ -35,13 +49,17 @@ export default function OrdersPage() {
     orders: AdminOrder[];
     total: number;
     counts: { status: OrderStatus; _count: number }[];
+    stages?: Record<Stage, number>;
     totalRevenue: number;
   }>({
     queryKey: ["admin-orders", search, status, page],
     queryFn: () =>
       fetchOrders({
         search: search || undefined,
-        status: status || undefined,
+        // «status» holds either an order status or "stage:<quote stage>".
+        ...(status.startsWith("stage:")
+          ? { stage: status.slice(6) as Stage }
+          : { status: status || undefined }),
         page,
         pageSize: 25,
       }),
@@ -88,6 +106,9 @@ export default function OrdersPage() {
           className={`${selectClass} h-10 w-auto`}
         >
           <option value="">كل الحالات</option>
+          {STAGES.map((s) => (
+            <option key={s.value} value={`stage:${s.value}`}>{s.label}</option>
+          ))}
           {STATUSES.map((s) => (
             <option key={s.value} value={s.value}>{s.label}</option>
           ))}
@@ -98,6 +119,25 @@ export default function OrdersPage() {
           </Button>
         )}
       </div>
+
+      {/* ── Requests waiting on the shop / on the customer ── */}
+      {!!data?.stages && (data.stages.awaiting_quote > 0 || data.stages.quoted > 0) && (
+        <div className="flex flex-wrap gap-2">
+          {STAGES.filter((s) => data.stages![s.value] > 0).map((s) => (
+            <button
+              key={s.value}
+              type="button"
+              onClick={() => { setStatus(status === `stage:${s.value}` ? "" : `stage:${s.value}`); setPage(1); }}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold ring-1 transition-colors ${
+                status === `stage:${s.value}` ? "bg-primary text-primary-foreground ring-primary" : "bg-card ring-border hover:bg-muted"
+              }`}
+            >
+              {s.label}
+              <span className="rounded-full bg-black/10 px-1.5 tabular-nums">{data.stages![s.value]}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* ── Table ── */}
       {isLoading ? (
@@ -147,7 +187,7 @@ export default function OrdersPage() {
                       {Number(o.total).toLocaleString("ar-DZ", { maximumFractionDigits: 0 })} د.ج
                     </td>
                     <td className="px-4 py-3">
-                      <StatusBadge status={o.status} label={LABEL[o.status]} />
+                      <StatusBadge status={orderBadge(o).key} label={orderBadge(o).label} />
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
                       {new Date(o.createdAt).toLocaleDateString("ar-DZ", { day: "numeric", month: "short", year: "numeric" })}
@@ -177,7 +217,7 @@ export default function OrdersPage() {
                       <p className="mt-0.5 text-xs text-muted-foreground">{o.phone} • {o.fulfillment === "pickup" ? "استلام من المكتبة" : o.wilaya}</p>
                       {o.reference && <p className="mt-0.5 font-mono text-[11px] text-muted-foreground" dir="ltr">{o.reference}</p>}
                     </div>
-                    <StatusBadge status={o.status} label={LABEL[o.status]} />
+                    <StatusBadge status={orderBadge(o).key} label={orderBadge(o).label} />
                   </div>
                   <div className="mt-3 flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">{o.items.length} كتاب</span>

@@ -15,6 +15,7 @@ import type {
   CatalogItem,
   InventoryStatus,
   UpsertBookPayload,
+  PriceVisibility,
 } from "@/lib/admin-types";
 import {
   MultiRefSelect,
@@ -422,6 +423,7 @@ function BookFormModal({
         year: form.year ? Number(form.year) : null,
         price: form.price ? Number(form.price) : null,
         costPrice: form.costPrice ? Number(form.costPrice) : null,
+        priceVisibility: form.priceVisibility,
         imageUrls: await uploadGallery(form.pictures),
         inventory: form.hasInventory
           ? {
@@ -522,6 +524,17 @@ function BookFormModal({
               value={form.costPrice}
               onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
             />
+          </Field>
+          <Field label="عرض السعر في المتجر" hint="«حسب إعداد المتجر» يتبع مفتاح الأسعار في الإعدادات.">
+            <select
+              className={selectClass}
+              value={form.priceVisibility}
+              onChange={(e) => setForm({ ...form, priceVisibility: e.target.value as PriceVisibility })}
+            >
+              <option value="inherit">حسب إعداد المتجر</option>
+              <option value="show">إظهار سعر هذا الكتاب</option>
+              <option value="hide">إخفاء سعره («السعر عند الطلب»)</option>
+            </select>
           </Field>
         </div>
 
@@ -855,6 +868,7 @@ function buildForm(editing: AdminBook | null) {
     year: editing?.year ? String(editing.year) : "",
     price: editing?.price ? String(editing.price) : "",
     costPrice: editing?.costPrice ? String(editing.costPrice) : "",
+    priceVisibility: (editing?.priceVisibility ?? "inherit") as PriceVisibility,
     pictures: galleryFromUrls(
       editing?.images?.length ? editing.images : editing?.imageUrl ? [editing.imageUrl] : [],
     ),

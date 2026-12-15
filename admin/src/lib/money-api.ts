@@ -240,6 +240,10 @@ export interface StoreProfile {
   art: string | null;
   invoiceFooter: string | null;
   plan: PlanKey;
+  /** Storefront shows book prices; off = «السعر عند الطلب». */
+  showPrices: boolean;
+  /** WhatsApp number customers write to (213…), or null for the server default. */
+  whatsappNumber: string | null;
 }
 
 export const fetchStoreProfile = () => adminApi.get("/store-profile").then((r) => r.data as StoreProfile);

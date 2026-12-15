@@ -110,6 +110,8 @@ export const deleteSubject = (id: string) =>
 
 export const fetchOrders = (params: {
   status?: string;
+  /** Price-on-request stage of pending orders. */
+  stage?: "awaiting_quote" | "quoted";
   search?: string;
   page?: number;
   pageSize?: number;
@@ -126,6 +128,10 @@ export const updateOrder = (id: string, data: any) =>
 
 export const updateOrderStatus = (id: string, status: string) =>
   adminApi.patch(`/orders/${id}/status`, { status }).then((r) => r.data);
+
+/** The price was sent to the customer: the request becomes «أُرسل السعر». */
+export const markOrderQuoted = (id: string) =>
+  adminApi.patch(`/orders/${id}/quote`).then((r) => r.data);
 
 /** Delivery company and tracking number, shown on the customer's tracking page. */
 export const updateOrderShipping = (id: string, data: { carrier: string | null; trackingNumber: string | null }) =>
