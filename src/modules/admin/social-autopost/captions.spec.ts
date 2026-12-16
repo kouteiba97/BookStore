@@ -66,16 +66,19 @@ describe('captions', () => {
     expect(excerpt('  ')).toBeNull();
   });
 
-  it('uses specific hashtags: store, category, author, then the owner\'s own', () => {
+  it('uses five specific hashtags: store, category, author, the owner\'s own, then defaults', () => {
     const tagsOf = (t: string) => t.split('\n').pop()!.split(' ');
     const ig = tagsOf(buildCaption(book, { platform: 'instagram', seed: 'a', ownTags: ['قسنطينة', '#كتب_شرعية'] }));
     expect(ig).toEqual(['#مكتبة_البيان', '#الحديث_وعلومه', '#الإمام_النووي', '#قسنطينة', '#كتب_شرعية']);
-    // Without tags of its own, Instagram falls back to two general ones.
+    // Without tags of its own, the free places are filled from the default set.
     const plain = tagsOf(buildCaption(book, { platform: 'instagram', seed: 'a' }));
-    expect(plain).toEqual(['#مكتبة_البيان', '#الحديث_وعلومه', '#الإمام_النووي', '#كتب', '#الجزائر']);
-    // Facebook: three at most — hashtags do little there.
+    expect(plain).toEqual(['#مكتبة_البيان', '#الحديث_وعلومه', '#الإمام_النووي', '#قسنطينة', '#كتب_إسلامية']);
+    // Facebook gets the same five.
     const fb = tagsOf(buildCaption(book, { platform: 'facebook', seed: 'a', ownTags: ['قسنطينة', 'كتب_شرعية'] }));
-    expect(fb).toEqual(['#مكتبة_البيان', '#الحديث_وعلومه', '#قسنطينة']);
+    expect(fb).toEqual(['#مكتبة_البيان', '#الحديث_وعلومه', '#الإمام_النووي', '#قسنطينة', '#كتب_شرعية']);
+    // A book with no author still gets five.
+    const noAuthor = tagsOf(buildCaption({ ...book, authors: [] }, { platform: 'facebook', seed: 'a' }));
+    expect(noAuthor).toEqual(['#مكتبة_البيان', '#الحديث_وعلومه', '#قسنطينة', '#كتب_إسلامية', '#الجزائر']);
   });
 
   it('makes hashtags from Arabic names', () => {

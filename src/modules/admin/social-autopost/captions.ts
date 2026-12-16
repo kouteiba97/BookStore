@@ -11,8 +11,8 @@ import type { Platform } from './schedule';
  *
  * Hashtags are specific rather than huge (#كتب holds millions of posts and
  * buries a small shop's in minutes): the store, the book's category, its
- * author, then the owner's own tags (city, niche). Instagram gets five —
- * that is where hashtags bring readers; Facebook three, where they do little.
+ * author, then the owner's own tags (city, niche), topped up from a default
+ * set — five on both platforms (Instagram's cap since Dec 2025).
  */
 
 export interface CaptionContext {
@@ -34,9 +34,13 @@ export interface CaptionContext {
 const MAX_DESCRIPTION = 420;
 /** Instagram's own limit is 2,200; Facebook's is far higher. */
 const MAX_CAPTION = 2_200;
-const MAX_HASHTAGS: Record<Platform, number> = { instagram: 5, facebook: 3 };
-/** Used on Instagram only when the owner set no tags of their own. */
-const FALLBACK_TAGS = ['#كتب', '#الجزائر'];
+/** Instagram's hard cap since Dec 2025 is 5; Facebook uses the same set. */
+const MAX_HASHTAGS: Record<Platform, number> = { instagram: 5, facebook: 5 };
+/**
+ * Fill the free places when the owner set no tags of their own: the city
+ * (local buyers), the niche, then the country. Specific before generic.
+ */
+const FALLBACK_TAGS = ['#قسنطينة', '#كتب_إسلامية', '#الجزائر', '#كتب'];
 
 /** Cut long prose at a sentence or word boundary. */
 export function excerpt(text: string | null, max = MAX_DESCRIPTION): string | null {
@@ -64,10 +68,9 @@ function hashtags(m: SocialPostMetadata, ctx: CaptionContext): string {
   const store = hashtag(m.store.name);
   const category = m.category ? hashtag(m.category) : null;
   const author = m.authors[0] ? hashtag(m.authors[0]) : null;
-  const tags =
-    ctx.platform === 'facebook'
-      ? [store, category, own[0] ?? null]
-      : [store, category, author, ...(own.length ? own : FALLBACK_TAGS)];
+  // Store, category, author, then the owner's tags; anything left is filled
+  // from the fallback set so every post carries the full five.
+  const tags = [store, category, author, ...own, ...FALLBACK_TAGS];
   return [...new Set(tags.filter((t): t is string => !!t))].slice(0, MAX_HASHTAGS[ctx.platform]).join(' ');
 }
 
