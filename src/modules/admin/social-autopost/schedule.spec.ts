@@ -5,6 +5,7 @@ import {
   DEFAULT_CALENDAR,
   dayKind,
   inRange,
+  pairsForDay,
   parseCalendar,
   slotsForDay,
   weekday,
@@ -38,39 +39,42 @@ describe('ranges', () => {
 });
 
 describe('slots', () => {
-  it('normal weekday: Facebook 20:30, Instagram 21:15', () => {
-    expect(times('2026-11-17', 'facebook')).toEqual(['20:30']); // Tuesday
-    expect(times('2026-11-17', 'instagram')).toEqual(['21:15']);
+  it('normal weekday: three pairs, Instagram after Facebook', () => {
+    expect(times('2026-11-17', 'facebook')).toEqual(['13:00', '18:30', '20:30']); // Tuesday
+    expect(times('2026-11-17', 'instagram')).toEqual(['13:15', '18:45', '21:15']);
   });
 
-  it('Saturday: Facebook late morning', () => {
-    expect(times('2026-11-21', 'facebook')).toEqual(['11:00']);
-    expect(times('2026-11-21', 'instagram')).toEqual(['20:30']);
+  it('Saturday starts late morning', () => {
+    expect(times('2026-11-21', 'facebook')).toEqual(['11:00', '17:00', '20:30']);
+    expect(times('2026-11-21', 'instagram')).toEqual(['11:15', '17:15', '21:15']);
   });
 
-  it('summer moves evening slots one hour later', () => {
-    expect(times('2026-07-14', 'facebook')).toEqual(['21:30']);
-    expect(times('2026-07-14', 'instagram')).toEqual(['22:15']);
-    expect(times('2026-07-18', 'facebook')).toEqual(['11:00']); // Saturday morning unchanged
+  it('summer moves evening slots one hour later, not the midday one', () => {
+    expect(times('2026-07-14', 'facebook')).toEqual(['13:00', '19:30', '21:30']);
+    expect(times('2026-07-14', 'instagram')).toEqual(['13:15', '19:45', '22:15']);
+    expect(times('2026-07-18', 'facebook')[0]).toBe('11:00'); // Saturday morning unchanged
   });
 
   it('never posts during Friday prayer, even in a busy season', () => {
     const cal = { ...EMPTY, peakSeasons: [{ from: '11-01', to: '11-30' }] };
-    const friday = times('2026-11-20', 'facebook', cal);
-    expect(friday).toEqual(['10:00', '20:30']);
-    for (const t of friday) expect(t < '12:00' || t >= '14:30').toBe(true);
+    for (const p of ['facebook', 'instagram'] as const) {
+      const friday = times('2026-11-20', p, cal);
+      expect(friday).toHaveLength(4);
+      for (const t of friday) expect(t < '12:00' || t >= '14:30').toBe(true);
+    }
+    expect(times('2026-11-20', 'facebook')).toEqual(['10:00', '18:30', '20:30']);
   });
 
-  it('busy season adds a midday Facebook post on weekdays only', () => {
+  it('busy season adds a fourth pair, in time order', () => {
     const cal = { ...EMPTY, peakSeasons: [{ from: '11-01', to: '11-30' }] };
-    expect(times('2026-11-17', 'facebook', cal)).toEqual(['12:15', '20:30']);
-    expect(times('2026-11-17', 'instagram', cal)).toEqual(['21:15']);
+    expect(times('2026-11-17', 'facebook', cal)).toEqual(['10:30', '13:00', '18:30', '20:30']);
+    expect(times('2026-11-17', 'instagram', cal)).toEqual(['10:45', '13:15', '18:45', '21:15']);
   });
 
   it('Ramadan: 17:00 and after Taraweeh, nothing at iftar', () => {
     const fb = times('2027-02-15', 'facebook', DEFAULT_CALENDAR);
     expect(fb).toEqual(['17:00', '22:00']);
-    expect(times('2027-02-15', 'instagram', DEFAULT_CALENDAR)).toEqual(['22:30']);
+    expect(times('2027-02-15', 'instagram', DEFAULT_CALENDAR)).toEqual(['17:15', '22:30']);
     for (const t of fb) expect(t < '18:00' || t >= '20:30').toBe(true);
   });
 
@@ -78,6 +82,16 @@ describe('slots', () => {
     expect(dayKind('2027-05-10', DEFAULT_CALENDAR)).toBe('exam');
     expect(times('2027-05-10', 'facebook', DEFAULT_CALENDAR)).toEqual(['21:00']);
     expect(times('2027-03-10', 'facebook', DEFAULT_CALENDAR)).toEqual([]);
+  });
+
+  it('pairs line up Facebook and Instagram, Instagram never first', () => {
+    const days = ['2026-11-17', '2026-11-20', '2026-11-21', '2026-07-14', '2027-02-15', '2027-05-10', '2026-12-20'];
+    for (const d of days) {
+      const fb = slotsForDay(d, 'facebook', DEFAULT_CALENDAR);
+      const pairs = pairsForDay(d, DEFAULT_CALENDAR);
+      expect(pairs).toHaveLength(fb.length);
+      for (const p of pairs) expect(p.instagram.at.getTime()).toBeGreaterThan(p.facebook.at.getTime());
+    }
   });
 });
 

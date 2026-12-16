@@ -6,13 +6,13 @@ import { StoreResolver } from '../../../common/tenant/store-resolver.service';
 import { StorageService } from '../../storage/storage.service';
 import { loadImage } from '../../../common/utils/image-source';
 import { buildSocialMetadata } from '../social-content/social-post';
-import { pickBooks } from './book-picker';
+import { pickBooks, type Candidate } from './book-picker';
 import { buildCaption } from './captions';
 import { frameForInstagram, instagramImageKey } from './instagram-image';
 import { GraphApiError, ownerFix, type ErrorClass } from './meta-errors';
 import { DryRunMetaApi, MetaGraphClient, type MetaApi } from './meta-graph.client';
 import { SocialNotifier } from './notifier.service';
-import { algeriaDate, algeriaToUtc, calendarOrDefault, slotsBetween, weekday, type Platform } from './schedule';
+import { algeriaDate, algeriaToUtc, calendarOrDefault, pairsBetween, slotsBetween, weekday, type Platform } from './schedule';
 import { decryptToken, encryptToken } from './token-crypto';
 import { siteBase } from '../../../common/utils/site-url';
 
@@ -56,8 +56,14 @@ const FB_MIN_LEAD_MS = 15 * MIN;
 const IG_PREPARE_LEAD_MS = 30 * MIN;
 /** A post this late is dropped rather than published at a dead hour. */
 const LATE_LIMIT_MS = 3 * HOUR;
-/** The same book is not posted again on a platform within this time. */
+/** The same book is not posted again on a platform within this time… */
 const REPOST_AFTER_MS = 120 * DAY;
+/**
+ * …unless every book has had its turn (a small catalogue at three posts a
+ * day runs through in about two months): then a book posted at least this
+ * long ago may come back, after all the fresh ones.
+ */
+const MIN_REPOST_MS = 30 * DAY;
 /** A book the owner skipped from the queue is not picked again for this long. */
 export const SKIP_COOLDOWN_MS = 14 * DAY;
 /** Marks a post the owner deleted on Facebook (its book is not posted again soon). */
@@ -76,6 +82,8 @@ const NEW_ARRIVAL_MS = 3 * DAY;
 const MAX_PROMOTIONS_PER_RUN = 3;
 /** A slot closer than this keeps its book (Instagram may already be preparing it). */
 const PROMOTE_MIN_LEAD_MS = HOUR;
+/** A book published on one platform this recently, but not on the other, is sent there too. */
+const ORPHAN_WINDOW_MS = 30 * DAY;
 /** Evening digest of non-urgent messages, Algeria time (the owner works 7:00–19:00). */
 const DIGEST_TIME = '19:30';
 const MAX_DIGEST_ITEMS = 30;
@@ -179,6 +187,9 @@ export class SocialAutopostService {
       await this.refreshQueue(ctx);
       // New arrivals first, so the planner does not park them two weeks out.
       await this.promoteNewArrivals(ctx);
+      // Facebook and Instagram carry the same book in each slot pair: posts
+      // off the schedule or out of step with their partner make room here.
+      await this.realignQueue(ctx);
       await this.plan(ctx);
       await this.autoApprove(ctx);
       if (ctx.settings.pageId) await this.checkToken(ctx);
@@ -259,7 +270,13 @@ export class SocialAutopostService {
   // 1. Planning
   // ════════════════════════════════════════════════════════════
 
+  /** Both platforms on: one book per slot pair. Otherwise each platform alone. */
+  private pairing(ctx: Ctx): boolean {
+    return PLATFORMS.every((p) => ctx.channels.get(p)?.enabled);
+  }
+
   private async plan(ctx: Ctx): Promise<void> {
+    if (this.pairing(ctx)) return this.planPaired(ctx);
     const cal = calendarOrDefault(ctx.settings.calendar);
     const today = algeriaDate(ctx.now);
 
@@ -296,6 +313,220 @@ export class SocialAutopostService {
         if (created) ctx.report.planned++;
       }
     }
+  }
+
+  /**
+   * Fills every free slot pair of the next 14 days with ONE book for both
+   * platforms. When one side of a pair is already taken, the free side gets
+   * the same book if it may go there. Books published on one platform only
+   * (the other was down, or planned before pairing) are sent to the other
+   * platform first. A book that cannot go on both is used on one side only.
+   */
+  private async planPaired(ctx: Ctx): Promise<void> {
+    const cal = calendarOrDefault(ctx.settings.calendar);
+    const lead = ctx.now.getTime() + PLAN_MIN_LEAD_MS;
+    const pairs = pairsBetween(algeriaDate(ctx.now), PLAN_DAYS + 1, cal).filter(
+      (p) => p.facebook.at.getTime() >= lead || p.instagram.at.getTime() >= lead,
+    );
+    if (!pairs.length) return;
+
+    const first = Math.min(pairs[0].facebook.at.getTime(), pairs[0].instagram.at.getTime());
+    const last = pairs[pairs.length - 1];
+    const taken = await this.prisma.socialPost.findMany({
+      where: {
+        storeId: ctx.storeId,
+        scheduledAt: { gte: new Date(first), lte: new Date(Math.max(last.facebook.at.getTime(), last.instagram.at.getTime())) },
+      },
+      select: { platform: true, scheduledAt: true, bookId: true },
+    });
+    const takenBook = new Map(taken.map((t) => [`${t.platform}@${t.scheduledAt.getTime()}`, t.bookId]));
+    const open = (platform: Platform, at: Date) =>
+      at.getTime() >= lead && !takenBook.has(`${platform}@${at.getTime()}`);
+    if (!pairs.some((p) => open('facebook', p.facebook.at) || open('instagram', p.instagram.at))) return;
+
+    const [fbFresh, igFresh, fbAll, igAll, previous] = await Promise.all([
+      this.candidatePool(ctx.storeId, 'facebook', ctx.now),
+      this.candidatePool(ctx.storeId, 'instagram', ctx.now),
+      this.candidatePool(ctx.storeId, 'facebook', ctx.now, [], [], MIN_REPOST_MS),
+      this.candidatePool(ctx.storeId, 'instagram', ctx.now, [], [], MIN_REPOST_MS),
+      this.prisma.socialPost.findFirst({
+        where: { storeId: ctx.storeId, platform: 'facebook', scheduledAt: { lt: new Date(first) } },
+        orderBy: { scheduledAt: 'desc' },
+        select: { book: { select: { categoryId: true } } },
+      }),
+    ]);
+    // Books that have not been posted for 120 days first, then — only when
+    // those run out — books last posted over 30 days ago.
+    const fbFreshIds = new Set(fbFresh.map((c) => c.id));
+    const igFreshIds = new Set(igFresh.map((c) => c.id));
+    const fbPool = [...fbFresh, ...fbAll.filter((c) => !fbFreshIds.has(c.id))];
+    const igPool = [...igFresh, ...igAll.filter((c) => !igFreshIds.has(c.id))];
+    const pool: Record<Platform, Set<string>> = {
+      facebook: new Set(fbPool.map((c) => c.id)),
+      instagram: new Set(igPool.map((c) => c.id)),
+    };
+    const used: Record<Platform, Set<string>> = { facebook: new Set(), instagram: new Set() };
+    const canUse = (platform: Platform, id: string | undefined): id is string =>
+      !!id && pool[platform].has(id) && !used[platform].has(id);
+    const prevCategory = previous?.book.categoryId ?? null;
+    const ordered = (fresh: Candidate[], again: Candidate[]) => [
+      ...pickBooks(fresh, fresh.length, ctx.now, Math.random, prevCategory),
+      ...pickBooks(again, again.length, ctx.now, Math.random, null),
+    ];
+    const bothFresh = fbFresh.filter((c) => igFreshIds.has(c.id));
+    const bothFreshIds = new Set(bothFresh.map((c) => c.id));
+    const order: Record<'both' | Platform, Candidate[]> = {
+      both: ordered(bothFresh, fbPool.filter((c) => pool.instagram.has(c.id) && !bothFreshIds.has(c.id))),
+      facebook: ordered(fbFresh, fbPool.filter((c) => !fbFreshIds.has(c.id))),
+      instagram: ordered(igFresh, igPool.filter((c) => !igFreshIds.has(c.id))),
+    };
+    const orphans = await this.orphans(ctx, pool);
+    const takeFrom = (list: Candidate[], platforms: Platform[]): string | undefined => {
+      const hit = list.find((c) => platforms.every((p) => canUse(p, c.id)));
+      return hit?.id;
+    };
+    const nextOrphan = (platform: Platform): string | undefined => {
+      while (orphans[platform].length) {
+        const id = orphans[platform].shift()!;
+        if (canUse(platform, id)) return id;
+      }
+      return undefined;
+    };
+
+    const plan: { platform: Platform; at: Date; bookId: string }[] = [];
+    const assign = (platform: Platform, at: Date, bookId: string | undefined) => {
+      if (!bookId) {
+        ctx.shortfall.add(platform);
+        return;
+      }
+      used[platform].add(bookId);
+      plan.push({ platform, at, bookId });
+    };
+
+    for (const pair of pairs) {
+      const fbOpen = open('facebook', pair.facebook.at);
+      const igOpen = open('instagram', pair.instagram.at);
+      if (fbOpen && igOpen) {
+        let fb = nextOrphan('facebook');
+        let ig = nextOrphan('instagram');
+        if (!fb && !ig) {
+          const both = takeFrom(order.both, PLATFORMS);
+          fb = both;
+          ig = both;
+        }
+        fb ??= takeFrom(order.facebook, ['facebook']);
+        ig ??= takeFrom(order.instagram, ['instagram']);
+        assign('facebook', pair.facebook.at, fb);
+        assign('instagram', pair.instagram.at, ig);
+      } else if (fbOpen) {
+        const partner = takenBook.get(`instagram@${pair.instagram.at.getTime()}`);
+        assign('facebook', pair.facebook.at, canUse('facebook', partner) ? partner : nextOrphan('facebook') ?? takeFrom(order.facebook, ['facebook']));
+      } else if (igOpen) {
+        const partner = takenBook.get(`facebook@${pair.facebook.at.getTime()}`);
+        assign('instagram', pair.instagram.at, canUse('instagram', partner) ? partner : nextOrphan('instagram') ?? takeFrom(order.instagram, ['instagram']));
+      }
+    }
+    if (!plan.length) return;
+
+    const books = await this.loadBooks([...new Set(plan.map((p) => p.bookId))]);
+    for (const item of plan) {
+      const book = books.get(item.bookId);
+      if (!book) continue;
+      const created = await this.createPost(ctx.storeId, ctx.storeName, ctx.settings, item.platform, item.at, book, ctx.now);
+      if (created) ctx.report.planned++;
+    }
+  }
+
+  /**
+   * Books published on one platform in the last 30 days that never went to
+   * the other one, oldest first — they are owed to that platform. Only books
+   * that may be posted there now (`pool`) count.
+   */
+  private async orphans(ctx: Ctx, pool: Record<Platform, Set<string>>): Promise<Record<Platform, string[]>> {
+    const published = await this.prisma.socialPost.findMany({
+      where: {
+        storeId: ctx.storeId,
+        status: 'published',
+        publishedAt: { gte: new Date(ctx.now.getTime() - ORPHAN_WINDOW_MS) },
+      },
+      orderBy: { publishedAt: 'asc' },
+      select: { bookId: true, platform: true },
+    });
+    const out: Record<Platform, string[]> = { facebook: [], instagram: [] };
+    for (const p of published) {
+      const other: Platform = p.platform === 'facebook' ? 'instagram' : 'facebook';
+      // The pool already leaves out books posted or queued on `other`.
+      if (pool[other].has(p.bookId) && !out[other].includes(p.bookId)) out[other].push(p.bookId);
+    }
+    return out;
+  }
+
+  /**
+   * Keeps the queue on the schedule and in pairs. Not-yet-sent posts more
+   * than an hour away are removed when their time is no longer a slot (the
+   * schedule changed), and an Instagram post whose Facebook partner carries
+   * another book is removed when that book may go to Instagram — the
+   * planner then gives the slot the partner's book. Facebook posts already
+   * in Meta's scheduler are taken back first; a post being prepared,
+   * retried or hand-written by the owner is never touched.
+   */
+  private async realignQueue(ctx: Ctx): Promise<void> {
+    if (!this.pairing(ctx)) return;
+    const cal = calendarOrDefault(ctx.settings.calendar);
+    const key = (platform: string, at: Date) => `${platform}@${at.getTime()}`;
+    const partnerOf = new Map<string, string>();
+    for (const p of pairsBetween(algeriaDate(ctx.now), PLAN_DAYS + 3, cal)) {
+      partnerOf.set(key('facebook', p.facebook.at), key('instagram', p.instagram.at));
+      partnerOf.set(key('instagram', p.instagram.at), key('facebook', p.facebook.at));
+    }
+
+    const future = await this.prisma.socialPost.findMany({
+      where: {
+        storeId: ctx.storeId,
+        scheduledAt: { gte: new Date(ctx.now.getTime() + PROMOTE_MIN_LEAD_MS) },
+        status: { in: ['draft', 'approved', 'scheduled'] },
+      },
+    });
+    if (!future.length) return;
+    const byKey = new Map(future.map((p) => [key(p.platform, p.scheduledAt), p]));
+    const movable = (p: SocialPost) => p.attempts === 0 && !p.containerId && !p.captionEdited;
+
+    const remove: SocialPost[] = future.filter((p) => movable(p) && !partnerOf.has(key(p.platform, p.scheduledAt)));
+    const outOfStep = future.filter((p) => {
+      if (p.platform !== 'instagram' || !movable(p) || remove.includes(p)) return false;
+      const partner = byKey.get(partnerOf.get(key(p.platform, p.scheduledAt)) ?? '');
+      return !!partner && !remove.includes(partner) && partner.bookId !== p.bookId;
+    });
+    if (outOfStep.length) {
+      const igPool = new Set(
+        (await this.candidatePool(ctx.storeId, 'instagram', ctx.now, [], outOfStep.map((p) => p.id), MIN_REPOST_MS)).map((c) => c.id),
+      );
+      for (const p of outOfStep) {
+        const partner = byKey.get(partnerOf.get(key(p.platform, p.scheduledAt))!)!;
+        if (igPool.has(partner.bookId)) remove.push(p);
+      }
+    }
+    if (!remove.length) return;
+
+    let removed = 0;
+    for (const post of remove) {
+      if (post.status === 'scheduled' && post.remoteId) {
+        if (!this.running(ctx, 'facebook')) continue;
+        const pageToken = await this.facebookPageToken(ctx);
+        if (!pageToken) continue;
+        try {
+          await this.meta.deletePost(pageToken, post.remoteId);
+        } catch (err) {
+          if (!(err instanceof GraphApiError && err.info.code === 100)) {
+            ctx.report.notes.push(`facebook: could not take back a scheduled post to realign it (${errorText(err)})`);
+            continue;
+          }
+        }
+      }
+      await this.prisma.socialPost.delete({ where: { id: post.id } });
+      removed++;
+    }
+    if (removed) ctx.report.notes.push(`realigned ${removed} queued post(s) with the schedule / their pair`);
   }
 
   /**
@@ -368,6 +599,22 @@ export class SocialAutopostService {
 
   /** Books eligible for a new post on this platform, best first. */
   async pickCandidates(storeId: string, platform: Platform, count: number, now: Date, previousCategory: string | null, exclude: string[] = []) {
+    const pool = await this.candidatePool(storeId, platform, now, exclude);
+    return pickBooks(pool, count, now, Math.random, previousCategory);
+  }
+
+  /**
+   * Every book that may get a new post on this platform now (unordered).
+   * `ignorePostIds`: queued posts to treat as already gone.
+   */
+  async candidatePool(
+    storeId: string,
+    platform: Platform,
+    now: Date,
+    exclude: string[] = [],
+    ignorePostIds: string[] = [],
+    minGapMs = REPOST_AFTER_MS,
+  ): Promise<Candidate[]> {
     const [recent, skips] = await Promise.all([
       // A book that went out (or is queued) is not posted again for a while.
       // One that never went out — its slot was missed — may come back; one
@@ -376,8 +623,9 @@ export class SocialAutopostService {
         where: {
           storeId,
           platform,
-          scheduledAt: { gte: new Date(now.getTime() - REPOST_AFTER_MS) },
+          scheduledAt: { gte: new Date(now.getTime() - minGapMs) },
           OR: [{ status: { not: 'skipped' } }, { error: DELETED_ON_FACEBOOK }],
+          ...(ignorePostIds.length ? { id: { notIn: ignorePostIds } } : {}),
         },
         select: { bookId: true },
         distinct: ['bookId'],
@@ -395,13 +643,7 @@ export class SocialAutopostService {
       this.prisma.book.findMany({ where: { AND: [base, { description: { not: null } }, { NOT: { description: '' } }] }, select }),
       this.prisma.book.findMany({ where: { AND: [base, { OR: [{ description: null }, { description: '' }] }] }, select }),
     ]);
-    return pickBooks(
-      [...described.map((b) => ({ ...b, hasDescription: true })), ...plain.map((b) => ({ ...b, hasDescription: false }))],
-      count,
-      now,
-      Math.random,
-      previousCategory,
-    );
+    return [...described.map((b) => ({ ...b, hasDescription: true })), ...plain.map((b) => ({ ...b, hasDescription: false }))];
   }
 
   /**

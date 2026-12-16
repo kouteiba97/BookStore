@@ -25,6 +25,7 @@ mode (unit specs + `scripts/social-autopost-sim.js`, 22 scenario checks). The ow
 | — | Owner's Meta setup (portfolio «مكتبة البيان», app «Elbayan Autopost» Live, system user `autopost`, never-expiring token, Telegram bot @elbayanstoreBot) | ✅ done 6 Dec 2026 — queue planned, first posts Mon 7 Dec 20:30 FB / 21:15 IG |
 | — | Check the first real posts are public (open the Page logged out) | ⏳ owner, 7 Dec |
 | 2e | Only books **with a price** are posted; owner **skip** = the book rests 14 days (`SocialSkip`) and another book takes the slot; queued captions follow the book (price, stock, description, hashtags) until they go out — `refreshQueue`, hand-written ones (`captionEdited`) are kept; a book that loses its price / stock / cover leaves the queue. Hashtags: store + category + author + the owner's own (`SocialSettings.hashtags`, admin «وسومك الخاصة»); Instagram 5, Facebook 3 | ✅ done 7 Dec 2026 |
+| 2f | **Three posts a day, the same book on Facebook and Instagram** (owner, 16 Dec 2026 — the first two posts had gone out as one different book per page). Slots come in pairs (`pairsForDay`); `planPaired` gives each pair one book; `realignQueue` removes queued posts off the schedule or out of step with their pair (Meta-scheduled ones taken back); books published on one platform only in the last 30 days are owed to the other (`orphans`). With 180 books at 3/day the catalogue runs through in ~2 months, so once every book has had its turn a book last posted ≥ 30 days ago may come back (`MIN_REPOST_MS`), after the fresh ones. If only one channel is enabled the old per-platform planner runs. | ✅ done 16 Dec 2026 |
 | later | Optional AI hook line in captions (facts only — never invent claims about a religious book; needs an API key and owner approval of cost) | not started |
 | 3 | Learning loop: pull per-post reach nightly (Graph post insights), 5 posts in the best slot / 2 in test slots per week, move the main slot after 4–8 weeks (separate profiles for normal, summer, Ramadan) | later — needs a few weeks of real posts first |
 
@@ -52,7 +53,9 @@ it too.
 0. **Refresh the queue**: each queued post (not yet handed to Meta, or a Facebook post in Meta's
    scheduler, which is taken back) gets its caption rebuilt from the book as it is now, unless
    the owner wrote it by hand; a book that is no longer eligible leaves the queue.
-1. **Plan** the next 14 days: one post per free slot. Books must have a **price** when the store shows prices (with «السعر عند الطلب», since 15 Dec 2026, none is needed and the caption says so), an https
+1. **Plan** the next 14 days: one book per free slot pair (the same book on Facebook and
+   Instagram; see 2f above — books published on one platform only go to the other first,
+   and queued posts off the schedule or out of step with their pair are realigned). Books must have a **price** when the store shows prices (with «السعر عند الطلب», since 15 Dec 2026, none is needed and the caption says so), an https
    cover and be `available` or `rare` (or have no stock status recorded), never stock 0; a book is not
    posted again on the same platform for 120 days (a missed slot does not count), nor for 14
    days after the owner skipped it; books with a description go first; two
@@ -88,13 +91,16 @@ Tables: `SocialSettings`, `SocialChannel`, `SocialPost` (migration
 
 ## Schedule (Algeria time, UTC+1, `schedule.ts`)
 
+Each Facebook slot has an Instagram twin carrying the same book.
+
 | Day | Facebook | Instagram |
 |---|---|---|
-| Sun–Fri | 20:30 | 21:15 |
-| Saturday | 11:00 | 20:30 |
+| Sun–Thu | 13:00, 18:30, 20:30 | 13:15, 18:45, 21:15 |
+| Friday | 10:00, 18:30, 20:30 | 10:15, 18:45, 21:15 |
+| Saturday | 11:00, 17:00, 20:30 | 11:15, 17:15, 21:15 |
 | Summer (15 Jun – 30 Sep) | evening slots +1 h | +1 h |
-| Busy season | + 12:15 (Friday 10:00) | — |
-| Ramadan | 17:00 and 22:00 | 22:30 |
+| Busy season | + 10:30 (Fri/Sat + 15:00) | + 10:45 (Fri/Sat + 15:15) |
+| Ramadan | 17:00 and 22:00 | 17:15 and 22:30 |
 | Exam day (Bac/BEM) | 21:00 only | 21:30 only |
 | Quiet day (Eid) | none | none |
 

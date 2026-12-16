@@ -88,6 +88,27 @@ Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, Tenan
   const tick = (at) => svc.tick(local(at));
 
   await tick('2026-11-15T15:20'); // first planning run, mid-afternoon
+
+  // ── Pairs: each slot pair carries the same book on Facebook and Instagram ──
+  const pairedOk = async (after) => {
+    const rows = await db.socialPost.findMany({
+      where: { scheduledAt: { gt: after }, status: { in: ['draft', 'approved', 'scheduled'] } },
+      orderBy: { scheduledAt: 'asc' },
+    });
+    const fb = rows.filter((r) => r.platform === 'facebook');
+    const ig = rows.filter((r) => r.platform === 'instagram');
+    // Instagram i follows Facebook i by 15–45 min.
+    let mismatched = 0;
+    for (const f of fb) {
+      const i = ig.find((x) => x.scheduledAt > f.scheduledAt && x.scheduledAt - f.scheduledAt <= 45 * 60_000);
+      if (!i || i.bookId !== f.bookId) mismatched++;
+    }
+    return { fb: fb.length, ig: ig.length, mismatched };
+  };
+  {
+    const r = await pairedOk(local('2026-11-15T15:20'));
+    check(r.fb >= 20 && r.fb === r.ig && r.mismatched === 0, `three pairs a day planned, same book on both (${r.fb} FB / ${r.ig} IG, ${r.mismatched} out of step)`);
+  }
   // ── Day 1 evening: 20:30 Facebook, 21:15 Instagram ──
   await tick('2026-11-15T20:00');
   check((await status('facebook', '2026-11-15T20:30')) === 'scheduled', 'FB 20:30 handed to Meta scheduler at 20:00 (approved 30 min before)');
@@ -198,13 +219,70 @@ Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, Tenan
   const upcoming = await db.socialPost.count({ where: { scheduledAt: { gt: t3 }, status: { in: ['draft', 'approved', 'scheduled'] } } });
   check(upcoming >= 20, `two-week buffer kept full (${upcoming} upcoming posts)`);
 
+  // ── Realign: an Instagram post out of step with its Facebook partner gets the partner's book ──
+  {
+    const later = await db.socialPost.findMany({
+      where: { scheduledAt: { gt: new Date(t3.getTime() + 2 * 86_400_000) }, status: 'draft' },
+      orderBy: { scheduledAt: 'asc' },
+      take: 12,
+    });
+    const f = later.find((x) => x.platform === 'facebook');
+    const i = later.find((x) => x.platform === 'instagram' && x.scheduledAt > f.scheduledAt);
+    const other = later.find((x) => x.platform === 'instagram' && x.id !== i.id && x.bookId !== f.bookId);
+    // Old-style queue: a different book on Instagram (as before pairing).
+    await db.socialPost.update({ where: { id: other.id }, data: { scheduledAt: new Date(other.scheduledAt.getTime() + 60_000) } });
+    await db.socialPost.update({ where: { id: i.id }, data: { bookId: other.bookId } });
+    // And a post on a time that is no longer a slot (old 12:15 midday post).
+    const offDay = new Date(f.scheduledAt.getTime() + 86_400_000);
+    const off = await db.socialPost.create({
+      data: { storeId: f.storeId, platform: 'facebook', bookId: f.bookId, status: 'draft', caption: 'x',
+        scheduledAt: new Date(`${new Date(offDay.getTime() + 3_600_000).toISOString().slice(0, 10)}T11:15:00Z`) },
+    });
+    await svc.tick(new Date(t3.getTime() + 10 * 60_000));
+    const iNow = await db.socialPost.findFirst({ where: { platform: 'instagram', scheduledAt: i.scheduledAt } });
+    check(iNow && iNow.bookId === f.bookId, 'an Instagram post out of step with Facebook is replaced by the Facebook book');
+    check(!(await db.socialPost.findUnique({ where: { id: off.id } })), 'a queued post on a time that is no longer a slot is removed');
+  }
+
+  // ── Catch-up: a book published on Facebook only is sent to Instagram ──
+  {
+    const sample = await db.book.findFirst({ where: { store: { slug: 'autopost-sim' } } });
+    const any = await db.book.create({
+      data: {
+        title: 'كتاب نُشر على فيسبوك فقط', createdAt: new Date('2025-01-01T00:00:00Z'), storeId: sample.storeId,
+        categoryId: sample.categoryId, price: 2000, imageUrl: 'https://covers.example.com/covers/fb-only.jpg',
+        inventory: { create: { storeId: sample.storeId, status: 'available' } },
+      },
+    });
+    const pastFb = new Date(t3.getTime() - 3 * 86_400_000);
+    await db.socialPost.create({
+      data: { storeId: any.storeId, platform: 'facebook', bookId: any.id, status: 'published', caption: 'x',
+        scheduledAt: pastFb, publishedAt: pastFb, remoteId: 'fb-only' },
+    });
+    // Free the next full pair so the planner has room tomorrow.
+    const next = await db.socialPost.findFirst({
+      where: { platform: 'facebook', status: { in: ['draft', 'approved'] }, scheduledAt: { gt: new Date(t3.getTime() + 2 * 3_600_000) } },
+      orderBy: { scheduledAt: 'asc' },
+    });
+    const partner = await db.socialPost.findFirst({
+      where: { platform: 'instagram', scheduledAt: { gt: next.scheduledAt, lte: new Date(next.scheduledAt.getTime() + 45 * 60_000) } },
+    });
+    await db.socialPost.deleteMany({ where: { id: { in: [next.id, partner.id] } } });
+    await svc.tick(new Date(t3.getTime() + 20 * 60_000));
+    const owed = await db.socialPost.findFirst({ where: { platform: 'instagram', bookId: any.id, status: { in: ['draft', 'approved'] } } });
+    check(owed && owed.scheduledAt.getTime() === partner.scheduledAt.getTime(), 'a book published on Facebook only takes the next free Instagram slot');
+    check(!(await db.socialPost.findFirst({ where: { platform: 'facebook', bookId: any.id, status: { not: 'published' } } })), '…and is not posted on Facebook again');
+  }
+
   // ── Alerts: urgent at once, the rest in one evening digest ──
+  // The digest goes out on the first run after 19:30.
+  await svc.tick(new Date(`${new Date(t3.getTime() + 3_600_000).toISOString().slice(0, 10)}T18:40:00Z`));
   check(sends.some((m) => m.urgent && m.text.includes('توقف النشر على إنستغرام')), 'checkpoint pause alerted immediately (urgent)');
   check(!sends.some((m) => !m.text.startsWith('🌙') && m.text.includes('تعذّر نشر')), 'bad-picture notice was not sent on its own');
-  const digest = sends.find((m) => m.text.startsWith('🌙 ملخص المساء'));
+  const digest = sends.find((m) => m.text.startsWith('🌙 ملخص المساء') && m.text.includes('تعذّر نشر'));
   check(Boolean(digest) && !digest.urgent && digest.text.includes('تعذّر نشر'), 'it arrived in the silent evening digest (after 19:30)');
   const digests = sends.filter((m) => m.text.startsWith('🌙')).length;
-  await svc.tick(new Date(t3.getTime() + 30 * 60_000));
+  await svc.tick(new Date(`${new Date(t3.getTime() + 3_600_000).toISOString().slice(0, 10)}T19:40:00Z`));
   check(sends.filter((m) => m.text.startsWith('🌙')).length === digests, 'at most one digest a day');
 
   await db.store.delete({ where: { slug: 'autopost-sim' } });

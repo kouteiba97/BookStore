@@ -7,13 +7,16 @@
  *
  * The defaults come from the research in reports/ (no Algeria-specific hourly
  * study exists, so they are a starting point the Page's own results will move):
- *  - one Facebook post a day at 20:30, Instagram at 21:15; Saturday (weekend
- *    reading) Facebook at 11:00. From mid-June to September every evening slot
- *    moves one hour later, following the later Maghrib.
+ *  - three posts a day on each platform, the same book on both (Instagram
+ *    15 min after Facebook; the evening pair 20:30 / 21:15): weekdays 13:00,
+ *    18:30, 20:30; Friday 10:00 instead of midday; Saturday (weekend reading)
+ *    11:00, 17:00, 20:30. From mid-June to September every evening slot
+ *    moves one hour later, following the later Maghrib. (Owner's choice,
+ *    Dec 2026 — it was one a day per platform, a different book on each.)
  *  - never Friday 12:00–14:30 (Jumu'ah).
- *  - busy seasons (rentrée, SILA, winter holidays…) add a midday Facebook post.
- *  - Ramadan: 17:00 and 22:00 (after Taraweeh) on Facebook, 22:30 Instagram,
- *    nothing during iftar/Taraweeh.
+ *  - busy seasons (rentrée, SILA, winter holidays…) add a fourth pair.
+ *  - Ramadan: 17:00 and 22:00 (after Taraweeh) on Facebook, 17:15 and 22:30
+ *    on Instagram, nothing during iftar/Taraweeh.
  *  - exam days (Bac/BEM): one evening post only — the audience is offline or
  *    blocked during the day.
  *  - quiet days (Eid): nothing.
@@ -211,31 +214,43 @@ function hhmm(total: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-/** Local times for one platform on one day, before the Friday-prayer filter. */
+/**
+ * Local times for one platform on one day, before the Friday-prayer filter.
+ *
+ * Facebook and Instagram have the same number of slots each day, in the same
+ * order: slot i on Facebook and slot i on Instagram carry the same book
+ * (`pairsForDay`). Instagram follows Facebook by 15 minutes, except the main
+ * evening slot (20:30 → 21:15, the research default).
+ */
 function localTimes(date: string, platform: Platform, kind: DayKind): string[] {
   const day = weekday(date);
   const fb = platform === 'facebook';
+  const ig = (t: string) => (t === '20:30' ? '21:15' : t === '21:30' ? '22:15' : hhmm(minutes(t) + 15));
 
+  let base: string[];
   switch (kind) {
     case 'quiet':
       return [];
     case 'exam':
       return [fb ? '21:00' : '21:30'];
     case 'ramadan':
-      return fb ? ['17:00', '22:00'] : ['22:30'];
+      // Before iftar, then after Taraweeh — nothing in between.
+      base = ['17:00', '22:00'];
+      return fb ? base : ['17:15', '22:30'];
     default: {
       const summer = inRange(date, SUMMER);
       const evening = (t: string) => (summer ? hhmm(minutes(t) + 60) : t);
-      let times: string[];
-      if (day === 6) {
-        // Saturday: weekend reading — Facebook late morning.
-        times = fb ? ['11:00'] : [evening('20:30')];
-        if (fb && kind === 'peak') times.push(evening('20:30'));
-      } else {
-        times = [evening(fb ? '20:30' : '21:15')];
-        if (fb && kind === 'peak') times.unshift(day === 5 ? '10:00' : '12:15');
+      // Three posts a day: midday, early evening, evening. Friday's midday
+      // post moves to the morning (Jumu'ah); Saturday (weekend) starts late
+      // morning. A busy season adds a fourth.
+      if (day === 6) base = ['11:00', evening('17:00'), evening('20:30')];
+      else if (day === 5) base = ['10:00', evening('18:30'), evening('20:30')];
+      else base = ['13:00', evening('18:30'), evening('20:30')];
+      if (kind === 'peak') {
+        base.push(day === 5 || day === 6 ? '15:00' : '10:30');
+        base.sort();
       }
-      return times;
+      return fb ? base : base.map(ig);
     }
   }
 }
@@ -253,5 +268,27 @@ export function slotsForDay(date: string, platform: Platform, cal: SocialCalenda
 export function slotsBetween(startDate: string, days: number, platform: Platform, cal: SocialCalendar): Slot[] {
   const out: Slot[] = [];
   for (let i = 0; i < days; i++) out.push(...slotsForDay(addDays(startDate, i), platform, cal));
+  return out;
+}
+
+/** One book's slots: the same position on Facebook and on Instagram. */
+export interface SlotPair {
+  facebook: Slot;
+  instagram: Slot;
+}
+
+/** The day's slots paired by position (both platforms have the same count). */
+export function pairsForDay(date: string, cal: SocialCalendar): SlotPair[] {
+  const fb = slotsForDay(date, 'facebook', cal);
+  const ig = slotsForDay(date, 'instagram', cal);
+  const out: SlotPair[] = [];
+  for (let i = 0; i < Math.min(fb.length, ig.length); i++) out.push({ facebook: fb[i], instagram: ig[i] });
+  return out;
+}
+
+/** All slot pairs from `startDate` for `days` days, in time order. */
+export function pairsBetween(startDate: string, days: number, cal: SocialCalendar): SlotPair[] {
+  const out: SlotPair[] = [];
+  for (let i = 0; i < days; i++) out.push(...pairsForDay(addDays(startDate, i), cal));
   return out;
 }
